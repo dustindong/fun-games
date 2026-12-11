@@ -4,7 +4,7 @@
  const E=multiplayerEngine(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),acc=0,lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",prediction=null,predAcc=0,correction={x:0,y:0,a:0},inputHistory=[],rtt=null,lastPing=0;
  function notice(t){$("notice").textContent=t}
- function setPhase(p){phase=p;document.body.classList.toggle("in-game",p==="game");$("home").hidden=p==="game";$("game").hidden=p!=="game";$("create").disabled=p==="connecting";$("join").disabled=p==="connecting"}
+ function setPhase(p){phase=p;document.body.classList.toggle("in-game",p==="game");if(p==="home"){document.body.classList.remove("focus-mode");if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}$("home").hidden=p==="game";$("game").hidden=p!=="game";$("create").disabled=p==="connecting";$("join").disabled=p==="connecting"}
  function name(){const n=$("name").value.trim().slice(0,20);if(!n){notice("Enter your name first.");$("name").focus();return null}return n}
  function code(){const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>alphabet[x%alphabet.length]).join("")}
  function url(){return location.origin+location.pathname+"?room="+room}
@@ -25,12 +25,12 @@
  function reconcile(q,old,target,now){
   if(q.dead){prediction=null;predAcc=0;return}
   const before=prediction&&old&&!old.dead?prediction.pose():null;
-  if(!prediction)prediction=E.predictor();
+  if(!prediction){prediction=E.predictor();predAcc=0}
   prediction.reset(q,target);
   const replay=Math.min(180,Math.max(0,rtt??0)),steps=Math.round(replay/(E.STEP*1000));
   for(let i=0;i<steps;i++)prediction.tick(inputAt(now-(steps-i)*E.STEP*1000));
   const after=prediction.pose(),dx=before?wrapDiff(before.x+correction.x,after.x):0,dy=before?before.y+correction.y-after.y:0,da=before?angleDiff(before.a+correction.a,after.a):0;
-  correction=Math.hypot(dx,dy)>30||Math.abs(da)>.8?{x:0,y:0,a:0}:{x:dx,y:dy,a:da};predAcc=0;
+  correction=Math.hypot(dx,dy)>30||Math.abs(da)>.8?{x:0,y:0,a:0}:{x:dx,y:dy,a:da};
  }
  function predict(dt){
   if(!prediction)return;predAcc+=dt;const k=controls();
@@ -115,11 +115,16 @@
   rankRows(state.players);
   if(!host)$("connection").textContent=performance.now()-receivedAt>1500?"Waiting for host updates…":rtt===null?"Measuring connection…":Math.round(rtt)+" ms ping";
  }
- function draw(){
-  if(!state)return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
+ const background=document.createElement("canvas");background.width=E.W;background.height=E.H;
+ {
+  const g=background.getContext("2d"),W=E.W,H=E.H,FLOOR=E.FLOOR;
   const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#0b142a");bg.addColorStop(1,"#233a54");g.fillStyle=bg;g.fillRect(0,0,W,H);
   g.strokeStyle="#b3c2ce12";g.lineWidth=1;for(let x=0;x<=W;x+=48){g.beginPath();g.moveTo(x,0);g.lineTo(x,FLOOR);g.stroke()}for(let y=0;y<FLOOR;y+=48){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
   g.fillStyle="#8faac3";g.fillRect(0,FLOOR,W,1);
+ }
+ function draw(){
+  if(!state)return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
+  g.drawImage(background,0,0);
   const p=state.target,progress=Math.max(0,...state.players.map(q=>q.contacts))/E.CONTACT,x=p.x-p.w/2;
   g.save();g.globalAlpha=Math.max(.2,1-progress);g.fillStyle=progress?"#a07839":"#244b48";g.fillRect(x,p.y,p.w,9);g.fillStyle=progress?"#f4be36":"#79e5b5";g.fillRect(x,p.y-2,p.w,4);g.restore();
   g.fillStyle="#f4be36";g.fillRect(x,p.y+12,p.w*progress,3);g.fillStyle="#a5f6d0";g.font="600 11px monospace";g.textAlign="center";g.fillText("LAND HERE",p.x,p.y-12);
@@ -130,7 +135,7 @@
    let px=lerp?old.x+(q.x-old.x)*mix:q.x,py=lerp?old.y+(q.y-old.y)*mix:q.y,angle=lerp?old.a+angleDiff(q.a,old.a)*mix:q.a;
    const own=!host&&q.id===myId&&prediction;
    if(own){const p=prediction.pose();px=((p.x+correction.x)%W+W)%W;py=p.y+correction.y;angle=p.a+correction.a}
-   for(const dx of [-W,0,W]){g.save();g.translate(px+dx,Math.max(8,py));g.rotate(angle);g.translate(0,.6);g.scale(.35,.4);
+   for(const dx of px<12?[0,W]:px>W-12?[0,-W]:[0]){g.save();g.translate(px+dx,Math.max(8,py));g.rotate(angle);g.translate(0,.6);g.scale(.35,.4);
     if(own?controls().up:q.up){g.fillStyle="#ff9b65";g.beginPath();g.moveTo(-5,12);g.lineTo(0,30);g.lineTo(5,12);g.fill()}
     g.fillStyle=q.color;g.beginPath();g.moveTo(-7,1);g.lineTo(-13,16);g.lineTo(-5,13);g.moveTo(7,1);g.lineTo(13,16);g.lineTo(5,13);g.fill();
     g.fillStyle="#e3ebf1";g.strokeStyle=q.color;g.lineWidth=2;g.beginPath();g.moveTo(0,-19);g.quadraticCurveTo(12,-7,8,10);g.lineTo(-8,10);g.quadraticCurveTo(-12,-7,0,-19);g.closePath();g.fill();g.stroke();g.fillStyle=q.color;g.beginPath();g.arc(0,-5,4,0,Math.PI*2);g.fill();g.restore()}
@@ -141,7 +146,7 @@
   const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
   if(phase==="game"){
    if(host&&world){E.input(world,myId,controls());acc+=dt;while(acc>=E.STEP){E.step(world);acc-=E.STEP}const snapshot=E.snapshot(world);accept(snapshot);if(now-lastBroadcast>=30){lastBroadcast=now;broadcast(snapshot)}}
-   else{if(now-lastSend>=100)sendInput();if(now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}predict(dt)}
+   else{if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}predict(dt)}
    draw();if(now-lastHud>100){lastHud=now;hud()}
   }requestAnimationFrame(frame)
  }
