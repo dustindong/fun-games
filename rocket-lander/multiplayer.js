@@ -132,8 +132,9 @@
   $("start-match").hidden=!(host&&mode==="lobby");$("start-match").disabled=pcount<2||!state.players.every(p=>p.ready);
   $("rematch").hidden=!(host&&mode==="finished");$("final-ranks").hidden=mode!=="finished";
   $("match-title").textContent=mode==="lobby"?"Ready to launch?":mode==="countdown"?String(Math.max(1,Math.ceil(ms/1000))):mode==="finished"?state.reason:"";
-  const descriptions={classic:"Most platforms wins.",race:"First to 10 platforms wins.",survival:"Three lives. Last rocket standing wins.",team:"Two teams. Highest combined score wins.",chaos:"Moving platforms, shifting gravity and extra thrust."};
-  $("mode-description").textContent=descriptions[settings.mode]+" "+settings.minutes+" minute time limit; ties enter sudden death except survival.";
+  const descriptions={classic:"Earn 1 point per platform. The player with the most points when time runs out wins.",race:"Be the first to capture 10 platforms. If time runs out first, the highest score wins.",survival:"Start with 3 lives. Each crash costs a life. Be the last rocket standing, or have the most lives (then points) at the time limit.",team:"Compete on one of two teams. Every captured platform adds 1 point to your team. Highest combined score wins.",chaos:"Capture the most platforms while they move, gravity shifts and thrust is stronger."};
+  const description=descriptions[settings.mode]+(settings.mode==="survival"?"":" Tied leaders enter sudden death.");
+  if($("mode-description").textContent!==description)$("mode-description").textContent=description;
   $("match-copy").textContent=mode==="lobby"?(pcount+" players · "+state.players.filter(p=>p.ready).length+" ready"+(local?"":" · Spectating")):mode==="countdown"?"Get ready to fly!":"";
   const beep=mode==="countdown"?"start-"+Math.ceil(ms/1000):mode==="playing"&&!state.overtime&&ms<=10000&&ms>0?"end-"+Math.ceil(ms/1000):"";
   if(beep&&beep!==lastBeep){audio.countdown();lastBeep=beep}
