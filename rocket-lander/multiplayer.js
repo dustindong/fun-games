@@ -52,8 +52,8 @@
  function accept(m){
   if(!m||m.t!=="state"||!Array.isArray(m.players)||!m.target||!Number.isFinite(m.frame))return;const q=m.players.find(p=>p.id===myId);if((!q&&!m.spectators?.some(p=>p.id===myId))||!Number.isFinite(m.seq)||state&&m.seq<=state.seq)return;
   const changed=!state||state.matchPhase!==m.matchPhase||state.round!==m.round;
-  if(!changed&&m.matchPhase==="playing"&&state){let own=false,other=false;for(const p of m.players){const old=state.players.find(q=>q.id===p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId)own=true;else other=true}if(p.score>old.score){fx.point(p);if(p.id===myId){audio.score();lifetime+=p.score-old.score;try{localStorage.setItem("rocket-lifetime-captures",String(lifetime))}catch{}}}}if(own||other)audio.explosion(own?1:.5)}
-  if(changed){lastBeep="";fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"){audio.victory()}if(m.matchPhase==="playing")audio.countdown(true)}
+  if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=state.players.find(q=>q.id===p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId)own=true;else other=true}if(p.score>old.score){fx.point(p);if(p.id===myId){audio.score();lifetime+=p.score-old.score;try{localStorage.setItem("rocket-lifetime-captures",String(lifetime))}catch{}}}}if(own||other)audio.explosion(own?1:.5)}
+  if(changed){lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing")audio.countdown(true)}
   previous=changed?null:state;state=m;receivedAt=performance.now();
   if(changed){clearInput();prediction=null;predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rankSignature="";matchSignature=""}
   if(!host&&q&&m.matchPhase==="playing"){try{reconcile(q,previous?.players.find(p=>p.id===myId),m.target,receivedAt)}catch(e){prediction=null;console.warn("Local prediction unavailable",e)}}
@@ -89,7 +89,7 @@
  }
  function finishMatch(){finalResults=M.results(E.snapshot(world).players,match.settings.mode);clearInput();publish()}
  function lobbyAction(type,value){
-  if(state?.matchPhase!=="lobby"||!localPlayer())return;
+  if(state?.matchPhase!=="lobby"||(!localPlayer()&&type!=="play"))return;
   if(host){applyLobby(myId,type,value);publish()}else send(hostConn,{t:"lobby",action:type,value})
  }
  function applyLobby(id,type,value){
@@ -121,8 +121,10 @@
   $("mode-select").disabled=!host;$("duration-select").disabled=!host;
   if(document.activeElement!==$("mode-select"))$("mode-select").value=settings.mode;
   if(document.activeElement!==$("duration-select"))$("duration-select").value=String(settings.minutes);
+  $("join-next").hidden=!!local||mode!=="lobby";$("join-next").disabled=pcount>=E.MAX;
   $("ready-button").hidden=!local||mode!=="lobby"||host;$("ready-button").textContent=local?.ready?"Not ready":"Ready up";
   $("color-select").disabled=!local;$("skin-select").disabled=!local;
+  for(const option of $("color-select").options)option.disabled=state.players.some(p=>p.id!==myId&&p.color===option.value);
   if(local&&document.activeElement!==$("color-select"))$("color-select").value=local.color;
   if(local&&document.activeElement!==$("skin-select"))$("skin-select").value=local.skin;
   $("delta-option").disabled=lifetime<10;
@@ -162,7 +164,7 @@
      c.name=n;c.spectator=m.watch===true||match.phase!=="lobby"||world.players.size>=E.MAX;
      if(!c.spectator&&!E.add(world,c.peer,n)){send(c,{t:"error",message:"Unable to join."});setTimeout(()=>c.close(),500);return}
      c.joined=true;clearTimeout(timer);connections.set(c.peer,c);publish();
-    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="input"&&!c.spectator&&match.phase==="playing"&&performance.now()<match.endAt)E.input(world,c.peer,m.k);else if(m.t==="lobby"&&!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
+    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="input"&&!c.spectator&&match.phase==="playing"&&performance.now()<match.endAt)E.input(world,c.peer,m.k);else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name)){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
    });
    function disconnected(){clearTimeout(timer);if(session!==token||connections.get(c.peer)!==c)return;connections.delete(c.peer);if(world){E.remove(world,c.peer);publish()}}
    c.on("close",disconnected);c.on("error",disconnected);
@@ -215,7 +217,7 @@
   const p=state.target,capturer=state.players.filter(q=>!q.dead&&q.contacts>0).sort((a,b)=>b.contacts-a.contacts)[0],progress=(capturer?.contacts||0)/E.CONTACT,x=p.x-p.w/2;
   g.save();g.translate(fx.offset(),fx.offset());
   g.save();g.globalAlpha=Math.max(.2,1-progress);g.fillStyle=progress?"#a07839":"#244b48";g.fillRect(x,p.y,p.w,9);g.fillStyle=capturer?.color||"#79e5b5";g.fillRect(x,p.y-2,p.w,4);g.restore();
-  g.fillStyle=capturer?.color||"#79e5b5";g.fillRect(x,p.y+12,p.w*progress,3);g.fillStyle="#a5f6d0";g.font="600 11px monospace";g.textAlign="center";g.fillText(capturer?capturer.name+" "+Math.floor(progress*100)+"%":"LAND HERE",p.x,p.y-12);
+  g.fillStyle=capturer?.color||"#79e5b5";g.fillRect(x,p.y+12,p.w*progress,3);g.fillStyle=capturer?.color||"#a5f6d0";g.font="600 11px monospace";g.textAlign="center";g.fillText(capturer?capturer.name+" "+Math.floor(progress*100)+"%":"LAND HERE",p.x,p.y-12);
   const mix=host?1:Math.min(1,(performance.now()-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000))));
   for(const q of state.players){
    if(q.dead)continue;const old=previous?.players.find(p=>p.id===q.id&&!p.dead);
@@ -236,13 +238,13 @@
  function frame(now){
   const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
   if(phase==="game"){
-   if(host&&world){updateMatch(performance.now(),dt);const snapshot=makeSnapshot();accept(snapshot);if(now-lastBroadcast>=(match.phase==="playing"?30:100)){lastBroadcast=now;broadcast(snapshot)}}
-   else{if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}if(playing())predict(dt)}
+   if(host&&world){updateMatch(performance.now(),dt);if(match.phase==="playing"||now-lastBroadcast>=150){const snapshot=makeSnapshot();accept(snapshot);if(now-lastBroadcast>=(match.phase==="playing"?30:150)){lastBroadcast=now;broadcast(snapshot)}}}
+   else{if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}if(playing()&&now-receivedAt<500)predict(dt)}
    const local=state?.players.find(p=>p.id===myId),active=playing()&&local&&!local.dead,k=controls();audio.move(!!active&&k.up,!!active&&(k.left||k.right));
    fx.update(dt);draw();if(now-lastHud>100){lastHud=now;hud()}
   }else audio.stop();requestAnimationFrame(frame)
  }
- $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});
+ $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});
  $("start-match").addEventListener("click",startMatch);$("rematch").addEventListener("click",returnLobby);
  $("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>leave("You left the room."));
  $("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(url());$("copy").textContent="Copied!";setTimeout(()=>$("copy").textContent="Copy invite link",1800)}catch{window.prompt("Copy invite link",url())}});
