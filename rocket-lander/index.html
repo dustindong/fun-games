@@ -4,7 +4,7 @@
 <section class="stats" aria-label="Flight instruments"><div class="stat"><span class="label">Score</span><strong class="value" id="score">0</strong></div><div class="stat"><span class="label">Speed</span><strong class="value" id="speed">0</strong></div><div class="stat"><span class="label">Tilt</span><strong class="value" id="angle">0°</strong></div><div class="stat"><span class="label">Platform timer</span><strong class="value" id="timer">—</strong></div></section>
 <div class="stage"><canvas id="field" width="960" height="472" tabindex="0" aria-label="Rocket flight area. Lift off from the floor and land on the green platform.">Your browser does not support canvas.</canvas><div class="overlay" id="overlay" hidden><div class="dialog" aria-live="polite"><h2 id="headline">Crash landing</h2><p id="message"></p><button class="primary" id="action">Try again</button></div></div></div>
 <div class="controls"><span class="status" id="status">FLIGHT CONTROL</span><div class="buttons"><button id="fullscreen" aria-pressed="false">Full screen</button><button id="pause" disabled>Pause</button><button id="restart">Restart</button></div></div><div class="touch" aria-label="Touch flight controls"><button data-key="left" aria-label="Rotate left">↶ Left</button><button data-key="up" aria-label="Thrust">↑ Thrust</button><button data-key="right" aria-label="Rotate right">Right ↷</button></div>
-<p class="hint"><kbd>↑</kbd> thrust · <kbd>←</kbd> rotate left · <kbd>→</kbd> rotate right. Tap left or right gently to steer. Control momentum and avoid hard impacts. Stay in contact with a platform until it fades. Upright landings earn 1,000 points; sideways landings, slides and flips score differently. Fly past either side to wrap around. Press R after a crash.</p></main><script src="https://cdn.jsdelivr.net/npm/box-2d-web@2.1.3/Box2dWeb-2.1.a.3.min.js"></script><script>function engine(){
+<p class="hint"><kbd>↑</kbd> thrust · <kbd>←</kbd> rotate left · <kbd>→</kbd> rotate right. Tap left or right gently to steer. Control momentum and avoid hard impacts. Stay in contact with a platform until it fades. Upright landings earn 1,000 points; sideways landings, slides and flips score differently. Fly past either side to wrap around. Press R after a crash.</p></main><script src="https://cdn.jsdelivr.net/npm/box-2d-web@2.1.3/Box2dWeb-2.1.a.3.min.js"></script><script src="arena-render.js?v=1"></script><script>function engine(){
  const W=960,H=472,FLOOR=471,SCALE=4,STEP=1/60,WAIT=99/60,HALF_H=7.2,LAND_SPEED=200,MAX_TILT=1;
  const B=globalThis.Box2D,D=B.Dynamics,V=B.Common.Math.b2Vec2,Poly=B.Collision.Shapes.b2PolygonShape;
  const TAU=2*Math.PI,norm=a=>((a+Math.PI)%TAU+TAU)%TAU-Math.PI;
@@ -85,7 +85,7 @@
 }
 (function game(){
  if(!globalThis.Box2D){document.getElementById("status").textContent="Physics library could not load. Refresh to try again.";return}
- const {W,H,FLOOR,STEP,LAND_SPEED,MAX_TILT,WAIT,HALF_H,make,step}=engine(),$=id=>document.getElementById(id),g=$("field").getContext("2d");
+ const {W,H,FLOOR,STEP,LAND_SPEED,MAX_TILT,WAIT,HALF_H,make,step}=engine(),$=id=>document.getElementById(id),render=RocketRender.create($("field"),W,H,FLOOR),g=render.ctx;
  const keys=new Set(),pointers=new Map(),map={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  let s=make(),mode="play",best=0,last=0,acc=0,particles=[];
  try{best=Number(localStorage.getItem("rocket-recording-best"))||0}catch{}
@@ -125,9 +125,7 @@
  g.fillText(used?left.toFixed(1)+"s":"LAND HERE",p.x,p.y-12);g.restore();
  }
  function draw(){
- const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#0b142a");bg.addColorStop(1,"#233a54");g.fillStyle=bg;g.fillRect(0,0,W,H);
- g.strokeStyle="#b3c2ce12";g.lineWidth=1;for(let x=0;x<=W;x+=48){g.beginPath();g.moveTo(x,0);g.lineTo(x,FLOOR);g.stroke()}for(let y=0;y<FLOOR;y+=48){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
- g.fillStyle="#34495e";g.fillRect(0,FLOOR,W,H-FLOOR);g.fillStyle="#8faac3";g.fillRect(0,FLOOR,W,1);
+ if(!render.prepare())return;
  if(s.old)platform(s.old,true);else platform(s.target,false);
  for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r*.5,0,Math.PI*2);g.fill()}g.globalAlpha=1;
  if(mode!=="crashed"&&s.y<0){g.fillStyle="#79e5b5";g.beginPath();g.moveTo(s.x,2);g.lineTo(s.x-4,8);g.lineTo(s.x+4,8);g.fill()} if(mode!=="crashed"){for(const dx of [-W,0,W]){g.save();g.translate(s.x+dx,Math.max(8,s.y));g.rotate(s.a);
