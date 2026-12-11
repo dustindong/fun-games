@@ -1,0 +1,18 @@
+function rocketEffects(){
+ let particles=[],labels=[],shake=0,trailTime=new Map();
+ const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+ function clear(){particles=[];labels=[];shake=0;trailTime.clear()}
+ function burst(p,own=false){
+  if(reduced)return;
+  for(let i=0;i<28;i++){let a=Math.random()*6.283,v=20+Math.random()*90;particles.push({x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.3+Math.random()*.4,max:.7,r:1+Math.random()*1.5,color:i%3===0?p.color:i%2?"#ff9b65":"#f4be36"})}if(own)shake=.22;
+ }
+ function point(p){labels.push({x:p.x,y:Math.max(16,p.y-15),color:p.color,life:.9})}
+ function trail(id,x,y,a,color,vx,vy,now){
+  if(reduced||now-(trailTime.get(id)||0)<35)return;trailTime.set(id,now);
+  particles.push({x:x-Math.sin(a)*7,y:y+Math.cos(a)*7,vx:vx*.3-Math.sin(a)*42,vy:vy*.3+Math.cos(a)*42,life:.28,max:.28,r:1.3,color})
+ }
+ function update(dt){for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0).slice(-300);for(const p of labels){p.y-=22*dt;p.life-=dt}labels=labels.filter(p=>p.life>0);shake=Math.max(0,shake-dt)}
+ function draw(g){g.save();for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r,0,Math.PI*2);g.fill()}for(const p of labels){g.globalAlpha=Math.min(1,p.life*3);g.fillStyle=p.color;g.font="bold 16px monospace";g.textAlign="center";g.fillText("+1",p.x,p.y)}g.restore()}
+ function offset(){return shake>0?(Math.random()-.5)*shake*12:0}
+ return {clear,burst,point,trail,update,draw,offset};
+}
