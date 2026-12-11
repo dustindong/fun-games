@@ -29,7 +29,7 @@ function multiplayerEngine(){
     if(!player||player.dead||s.frame<player.protectedUntil||mean<3||s.frame-player.lastImpact<6)continue;
     player.lastImpact=s.frame;
     if(mean>90||player.preSpeed>50||relative>50){
-     player.dead=true;player.respawnAt=s.frame+RESPAWN;player.crashes++;player.longest=Math.max(player.longest,s.frame-player.spawnFrame);if(s.mode==="survival"&&player.crashes>=3){player.eliminated=true;player.eliminatedAt=s.frame;}player.reason=p&&q?"Rocket collision":"Hard impact";player.contacts=0;player.input={};player.thrust=false;
+     player.x=player.body.GetPosition().x*SCALE;player.y=player.body.GetPosition().y*SCALE;player.dead=true;player.respawnAt=s.frame+RESPAWN;player.crashes++;player.longest=Math.max(player.longest,s.frame-player.spawnFrame);if(s.mode==="survival"&&player.crashes>=3){player.eliminated=true;player.eliminatedAt=s.frame;}player.reason=p&&q?"Rocket collision":"Hard impact";player.contacts=0;player.input={};player.thrust=false;
      s.event={text:player.name+" crashed"+(p&&q?" into another rocket":"")+"!",frame:s.frame};
     }
    }
@@ -97,7 +97,7 @@ function multiplayerEngine(){
   }
   if(winner){winner.score+=1;s.event={text:winner.name+" · Platform completed +1",frame:s.frame};s.world.DestroyBody(s.platform);goal(s)}
  }
- function snapshot(s){return {t:"state",frame:s.frame,target:s.target,event:s.event,gravity:s.gravity,boost:s.boost,players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,skin:p.skin,team:p.team,ready:p.ready,longest:Math.max(p.longest,p.dead?0:s.frame-p.spawnFrame),eliminated:p.eliminated,eliminatedAt:p.eliminatedAt,protected:s.frame<p.protectedUntil,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,score:p.score,crashes:p.crashes,contacts:p.contacts,dead:!!p.dead,respawn:p.dead?Math.max(0,(p.respawnAt-s.frame)/60):0,up:!!p.thrust,reason:p.reason}))}}
+ function snapshot(s){return {t:"state",frame:s.frame,target:{...s.target},event:s.event?{...s.event}:null,gravity:s.gravity,boost:s.boost,players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,skin:p.skin,team:p.team,ready:p.ready,longest:Math.max(p.longest,p.dead?0:s.frame-p.spawnFrame),eliminated:p.eliminated,eliminatedAt:p.eliminatedAt,protected:s.frame<p.protectedUntil,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,score:p.score,crashes:p.crashes,contacts:p.contacts,dead:!!p.dead,respawn:p.dead?Math.max(0,(p.respawnAt-s.frame)/60):0,up:!!p.thrust,reason:p.reason}))}}
  // Local presentation only: collisions and awards remain host-authoritative.
  function predictor(){
   const world=new D.b2World(new V(0,40),true);
