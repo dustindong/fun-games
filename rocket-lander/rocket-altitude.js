@@ -1,10 +1,22 @@
-// The world has no upper boundary. Draw an edge marker instead of a clamped rocket.
+// Altitude is measured from the visible top edge to the rocket's center.
+const ROCKET_MAX_ALTITUDE=500;
+function limitRocketAltitude(rocket,scale,Vec){
+ const p=rocket.GetPosition(),ceiling=-ROCKET_MAX_ALTITUDE/scale;
+ if(p.y>ceiling)return;
+ if(p.y<ceiling)rocket.SetPosition(new Vec(p.x,ceiling));
+ const v=rocket.GetLinearVelocity();
+ if(v.y<0)rocket.SetLinearVelocity(new Vec(v.x,0));
+}
+function rocketAltitudePercent(y){
+ return Math.max(0,Math.min(100,y<=-ROCKET_MAX_ALTITUDE?100:Math.floor(-y/ROCKET_MAX_ALTITUDE*100)));
+}
+// Draw an edge marker instead of a clamped rocket.
 function rocketAltitude(g,W,rockets){
  const markers=rockets.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.y<0).map(p=>{
-  const height=Math.max(1,Math.ceil(-p.y)),x=((p.x%W)+W)%W;
-  const direction=Number.isFinite(p.vy)?p.vy < -2?" ↑":p.vy>2?" ↓":"":"";
+  const height=rocketAltitudePercent(p.y),x=((p.x%W)+W)%W;
+  const direction=Number.isFinite(p.vy)?p.vy>2?" ↓":height<100&&p.vy < -2?" ↑":"":"";
   const name=p.name?String(p.name).slice(0,20)+" · ":"";
-  return {...p,x,text:name+"+"+height.toLocaleString("en-US")+" px"+direction};
+  return {...p,x,text:name+height+"%"+direction+(height===100&&direction!==" ↓"?" MAX":"")};
  }).sort((a,b)=>Number(!!b.own)-Number(!!a.own));
  g.save();g.font="600 11px monospace";g.textBaseline="middle";g.lineWidth=1;
  const lanes=[];
