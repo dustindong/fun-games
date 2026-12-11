@@ -59,10 +59,6 @@ function multiplayerEngine(){
  }
  function remove(s,id){const p=s.players.get(id);if(!p)return;if(p.body){s.byBody.delete(p.body);s.world.DestroyBody(p.body)}s.players.delete(id)}
  function input(s,id,k){const p=s.players.get(id);if(!p||!k||typeof k!=="object")return;p.input={left:k.left===true,right:k.right===true,up:k.up===true};p.lastInput=s.frame}
- function points(p,s){
-  const angle=p.body.GetAngle(),a=(angle%TAU+TAU)%TAU,upright=a<1||a>5,top=p.body.GetPosition().y<=s.platform.GetPosition().y,flip=Math.abs(angle-p.lastAngle)>1.5*Math.PI,slide=s.frame-p.lastScrape<60;
-  if(flip&&upright)return [5000,"Flip"];if(!top&&slide)return [4000,"Under-slide"];if(top&&slide&&upright)return [3000,"Upright slide"];if(top&&slide)return [750,"Sideways slide"];if(top&&upright)return [1000,"Upright landing"];if(top)return [250,"Sideways landing"];return [500,"Underside landing"];
- }
  function applyControls(rocket,k,dt=STEP){
   const position=rocket.GetPosition();
    if(position.x<0||position.x>W/SCALE)rocket.SetPosition(new V((position.x%(W/SCALE)+W/SCALE)%(W/SCALE),position.y));
@@ -93,7 +89,7 @@ function multiplayerEngine(){
    if((onGoal||onFloor)&&p.preSpeed>7){if(++p.scrape>10)p.lastScrape=s.frame}else p.scrape=0;
    if(onGoal&&++p.contacts>=CONTACT&&!winner)winner=p;
   }
-  if(winner){const [n,label]=points(winner,s);winner.score+=n;winner.lastAngle=winner.body.GetAngle();s.event={text:winner.name+" · "+label+" +"+n.toLocaleString(),frame:s.frame};s.world.DestroyBody(s.platform);goal(s)}
+  if(winner){winner.score+=1;s.event={text:winner.name+" · Platform completed +1",frame:s.frame};s.world.DestroyBody(s.platform);goal(s)}
  }
  function snapshot(s){return {t:"state",frame:s.frame,target:s.target,event:s.event,players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,score:p.score,crashes:p.crashes,contacts:p.contacts,dead:!!p.dead,respawn:p.dead?Math.max(0,(p.respawnAt-s.frame)/60):0,up:!!p.thrust,reason:p.reason}))}}
  // Local presentation only: collisions and awards remain host-authoritative.
