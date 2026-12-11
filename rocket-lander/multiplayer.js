@@ -115,16 +115,10 @@
   rankRows(state.players);
   if(!host)$("connection").textContent=performance.now()-receivedAt>1500?"Waiting for host updates…":rtt===null?"Measuring connection…":Math.round(rtt)+" ms ping";
  }
- const background=document.createElement("canvas");background.width=E.W;background.height=E.H;
- {
-  const g=background.getContext("2d"),W=E.W,H=E.H,FLOOR=E.FLOOR;
-  const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#0b142a");bg.addColorStop(1,"#233a54");g.fillStyle=bg;g.fillRect(0,0,W,H);
-  g.strokeStyle="#b3c2ce12";g.lineWidth=1;for(let x=0;x<=W;x+=48){g.beginPath();g.moveTo(x,0);g.lineTo(x,FLOOR);g.stroke()}for(let y=0;y<FLOOR;y+=48){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
-  g.fillStyle="#8faac3";g.fillRect(0,FLOOR,W,1);
- }
+ const render=RocketRender.create($("field"),E.W,E.H,E.FLOOR);
  function draw(){
   if(!state)return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
-  g.drawImage(background,0,0);
+  if(!render.prepare())return;
   const p=state.target,progress=Math.max(0,...state.players.map(q=>q.contacts))/E.CONTACT,x=p.x-p.w/2;
   g.save();g.globalAlpha=Math.max(.2,1-progress);g.fillStyle=progress?"#a07839":"#244b48";g.fillRect(x,p.y,p.w,9);g.fillStyle=progress?"#f4be36":"#79e5b5";g.fillRect(x,p.y-2,p.w,4);g.restore();
   g.fillStyle="#f4be36";g.fillRect(x,p.y+12,p.w*progress,3);g.fillStyle="#a5f6d0";g.font="600 11px monospace";g.textAlign="center";g.fillText("LAND HERE",p.x,p.y-12);
