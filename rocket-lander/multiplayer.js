@@ -1,5 +1,5 @@
 (function game(){
- const $=id=>document.getElementById(id),prefix="rocket-lander-room-v5-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
+ const $=id=>document.getElementById(id),prefix="rocket-lander-room-v6-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects();let lastBeep="",lifetime=0;try{lifetime=Number(localStorage.getItem("rocket-lifetime-captures"))||0}catch{}
@@ -227,6 +227,7 @@
    let px=lerp?old.x+(q.x-old.x)*mix:q.x,py=lerp?old.y+(q.y-old.y)*mix:q.y,angle=lerp?old.a+angleDiff(q.a,old.a)*mix:q.a;
    const own=!host&&q.id===myId&&prediction;
    if(own){const p=prediction.pose();px=((p.x+correction.x)%W+W)%W;py=p.y+correction.y;angle=p.a+correction.a}
+   py=Math.max(-ROCKET_MAX_ALTITUDE,py);
    if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,name:q.name+(q.id===myId?" (you)":""),own:q.id===myId});continue}
    if((own?controls().up:q.up)&&playing())fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,performance.now());
    if(q.protected&&playing()){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,10,0,Math.PI*2);g.stroke();g.globalAlpha=1}
