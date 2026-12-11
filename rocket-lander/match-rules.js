@@ -14,13 +14,14 @@ function matchRules(){
  function advance(m,now,players=[]){
   if(m.phase==="countdown"&&now>=m.startAt)m.phase="playing";
   if(m.phase!=="playing")return m.phase;
-  const mode=m.settings.mode,rows=results(players,mode),alive=players.filter(p=>!p.eliminated);
+  const mode=m.settings.mode,alive=players.filter(p=>!p.eliminated);
   if(players.length<2)return finish(m,"Not enough players");
+  if(mode==="team"&&new Set(players.map(p=>p.team)).size<2)return finish(m,"Other team disconnected");
   if(mode==="survival"&&alive.length<=1)return finish(m,"Last rocket standing");
   if(mode==="race"&&players.some(p=>p.score>=10))return finish(m,"Target reached");
-  if(m.overtime&&!tied(rows,mode))return finish(m,"Sudden death");
+  if(m.overtime&&!tied(results(players,mode),mode))return finish(m,"Sudden death");
   if(now>=m.endAt&&!m.overtime){
-   if(mode!=="survival"&&tied(rows,mode)){m.overtime=true;m.endAt=Infinity}
+   if(mode!=="survival"&&tied(results(players,mode),mode)){m.overtime=true;m.endAt=Infinity}
    else return finish(m,"Time's up");
   }
   return m.phase;
