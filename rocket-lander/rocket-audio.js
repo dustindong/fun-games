@@ -39,6 +39,13 @@ function rocketAudio(button){
   bass.connect(bassGain);bassGain.connect(master);bass.start(t);bass.stop(t+.32);
   source.onended=()=>{source.disconnect();low.disconnect();gain.disconnect()};bass.onended=()=>{bass.disconnect();bassGain.disconnect()};
  }
+ function tone(freq=660,delay=0,length=.1){
+  if(muted||document.hidden||ctx?.state!=="running")return;
+  const t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type="sine";o.frequency.value=freq;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.18,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+length);o.connect(g);g.connect(master);o.start(t);o.stop(t+length+.01);o.onended=()=>{o.disconnect();g.disconnect()};
+ }
+ function score(){tone(660,0,.12);tone(880,.09,.16)}
+ function countdown(last=false){tone(last?880:440,0,.12)}
+ function victory(){[523,659,784,1047].forEach((f,i)=>tone(f,i*.13,.22))}
  function toggle(){
   muted=!muted;try{localStorage.setItem(key,muted?"1":"0")}catch{}
   if(!muted)unlock();else stop();
@@ -48,5 +55,5 @@ function rocketAudio(button){
  button?.addEventListener("click",toggle);
  window.addEventListener("keydown",unlock,{capture:true});window.addEventListener("pointerdown",unlock,{capture:true});
  window.addEventListener("blur",stop);document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
- label();return {move,stop,explosion,unlock};
+ label();return {move,stop,explosion,unlock,score,countdown,victory};
 }
