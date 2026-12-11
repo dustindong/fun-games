@@ -4,8 +4,8 @@
 <section class="stats" aria-label="Flight instruments"><div class="stat"><span class="label">Score</span><strong class="value" id="score">0</strong></div><div class="stat"><span class="label">Speed</span><strong class="value" id="speed">0</strong></div><div class="stat"><span class="label">Tilt</span><strong class="value" id="angle">0°</strong></div><div class="stat"><span class="label">Platform timer</span><strong class="value" id="timer">—</strong></div></section>
 <div class="stage"><canvas id="field" width="960" height="540" tabindex="0" aria-label="Rocket flight area. Lift off from the floor and land on the green platform.">Your browser does not support canvas.</canvas><div class="overlay" id="overlay" hidden><div class="dialog" aria-live="polite"><h2 id="headline">Crash landing</h2><p id="message"></p><button class="primary" id="action">Try again</button></div></div></div>
 <div class="controls"><span class="status" id="status">FLIGHT CONTROL</span><div class="buttons"><button id="pause" disabled>Pause</button><button id="restart">Restart</button></div></div><div class="touch" aria-label="Touch flight controls"><button data-key="left" aria-label="Rotate left">↶ Left</button><button data-key="up" aria-label="Thrust">↑ Thrust</button><button data-key="right" aria-label="Rotate right">Right ↷</button></div>
-<p class="hint"><kbd>↑</kbd> thrust · <kbd>←</kbd> rotate left · <kbd>→</kbd> rotate right. Land upright and below 72 speed. Each new platform earns 1 point and disappears 2 seconds after landing. Above 260 flight speed, you crash.</p></main><script>function engine(){
- const W=960,H=540,FLOOR=492,STEP=1/120,GRAVITY=105,THRUST=230,MAX_SPEED=260,LAND_SPEED=72,MAX_TILT=.28,WAIT=2;
+<p class="hint"><kbd>↑</kbd> thrust · <kbd>←</kbd> rotate left · <kbd>→</kbd> rotate right. Tap left or right gently to steer. Land below 125 speed with a mostly upright rocket. Each platform earns 1 point and disappears after 2 seconds. Avoid extreme speed and hard impacts.</p></main><script>function engine(){
+ const W=960,H=540,FLOOR=492,STEP=1/120,GRAVITY=105,THRUST=230,MAX_SPEED=380,LAND_SPEED=125,MAX_TILT=.5,WAIT=2,ROTATION=4.8,EDGE_IMPACT=145;
  function next(s,prev){
   const n=s.score+1,w=Math.max(74,138-Math.min(64,(n-1)*4));
   let x,y;
@@ -23,7 +23,7 @@
   s.t+=dt;
   if(s.old&&s.t>=s.old.expires-1e-9){if(s.rest===s.old.id)s.rest=null;s.old=null}
   const turn=(k.right?1:0)-(k.left?1:0);
-  s.a=(s.a+turn*2.7*dt+Math.PI*3)%(Math.PI*2)-Math.PI;
+  s.a=(s.a+turn*ROTATION*dt+Math.PI*3)%(Math.PI*2)-Math.PI;
   s.thrust=!!k.up;
   if(s.rest!==null){
    s.a=Math.max(-.6,Math.min(.6,s.a));
@@ -34,8 +34,15 @@
   const ox=s.x,oy=s.y;
   if(s.thrust){s.vx+=Math.sin(s.a)*THRUST*dt;s.vy-=Math.cos(s.a)*THRUST*dt}
   s.vy+=GRAVITY*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
-  if(Math.hypot(s.vx,s.vy)>MAX_SPEED){crash(s,"Too fast! Keep your flight speed under "+MAX_SPEED+".");return}
-  if(s.x<14||s.x>W-14||s.y<20){crash(s,"You hit the edge of the flight area.");return}
+  if(Math.hypot(s.vx,s.vy)>MAX_SPEED){crash(s,"Too fast! Ease off the thruster.");return}
+  if(s.x<14||s.x>W-14){
+   if(Math.abs(s.vx)>EDGE_IMPACT){crash(s,"You hit the wall too hard.");return}
+   s.x=Math.max(14,Math.min(W-14,s.x));s.vx*=-.25;
+  }
+  if(s.y<20){
+   if(Math.abs(s.vy)>EDGE_IMPACT){crash(s,"You hit the ceiling too hard.");return}
+   s.y=20;s.vy=Math.abs(s.vy)*.25;
+  }
   if(s.vy<0)return;
   const surfaces=[s.target,s.old,{id:"floor",x:W/2,w:W,y:FLOOR}].filter(Boolean).sort((a,b)=>a.y-b.y);
   for(const p of surfaces){
@@ -43,9 +50,10 @@
    const frac=Math.max(0,Math.min(1,(p.y-16-oy)/(s.y-oy||1)));
    const x=ox+(s.x-ox)*frac;
    if(x+13<p.x-p.w/2||x-13>p.x+p.w/2)continue;
-   const centered=x-13>=p.x-p.w/2&&x+13<=p.x+p.w/2;
-   if(!centered||Math.abs(s.a)>MAX_TILT||Math.hypot(s.vx,s.vy)>LAND_SPEED){crash(s,!centered?"You clipped the platform edge.":Math.abs(s.a)>MAX_TILT?"Land with your rocket upright.":"Landing was too fast.");return}
-   s.x=x;s.y=p.y-16;s.a=s.vx=s.vy=0;s.rest=p.id;s.thrust=false;
+   const centered=x>=p.x-p.w/2-5&&x<=p.x+p.w/2+5;
+   if(!centered){continue}
+   if(Math.abs(s.a)>MAX_TILT||Math.hypot(s.vx,s.vy)>LAND_SPEED){crash(s,Math.abs(s.a)>MAX_TILT?"Straighten your rocket before landing.":"Landing was too fast.");return}
+   s.x=Math.max(p.x-p.w/2+13,Math.min(p.x+p.w/2-13,x));s.y=p.y-16;s.a=s.vx=s.vy=0;s.rest=p.id;s.thrust=false;
    if(p===s.target){s.score++;s.old={...p,expires:s.t+WAIT};s.target=next(s,p)}
    return;
   }
