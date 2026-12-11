@@ -36,6 +36,10 @@ function multiplayerEngine(){
   };
   world.SetContactListener(listener);return s;
  }
+ function rocketShape(){
+  const shape=new Poly();const points=[[-.6,-1.3],[-.5,-1.5],[0,-1.8],[.5,-1.5],[.6,-1.3],[1.2,.7],[.9,1.8],[-.9,1.8],[-1.2,.7]].map(([x,y])=>new V(x,y));shape.SetAsArray(points,points.length);
+  return shape;
+ }
  function spawn(s,p){
   let x=W/2,best=-1;
   for(let i=0;i<17;i++){
@@ -43,7 +47,7 @@ function multiplayerEngine(){
    for(const q of s.players.values())if(q!==p&&q.body){const pos=q.body.GetPosition();clearance=Math.min(clearance,Math.hypot(candidate-pos.x*SCALE,FLOOR-7.2-pos.y*SCALE))}
    if(clearance>best){best=clearance;x=candidate}
   }
-  const shape=new Poly();const points=[[-.6,-1.3],[-.5,-1.5],[0,-1.8],[.5,-1.5],[.6,-1.3],[1.2,.7],[.9,1.8],[-.9,1.8],[-1.2,.7]].map(([x,y])=>new V(x,y));shape.SetAsArray(points,points.length);
+  const shape=rocketShape();
 
   p.body=body(s.world,D.b2Body.b2_dynamicBody,x/SCALE,FLOOR/SCALE-1.8,shape,.75,.4);
   s.byBody.set(p.body,p);Object.assign(p,{dead:false,contacts:0,lastImpact:-Infinity,lastAngle:0,lastScrape:-Infinity,scrape:0,input:{},lastInput:s.frame,preSpeed:0,preVx:0,preVy:0,reason:"",x,y:FLOOR-7.2,a:0,vx:0,vy:0,thrust:false});
@@ -59,19 +63,23 @@ function multiplayerEngine(){
   const angle=p.body.GetAngle(),a=(angle%TAU+TAU)%TAU,upright=a<1||a>5,top=p.body.GetPosition().y<=s.platform.GetPosition().y,flip=Math.abs(angle-p.lastAngle)>1.5*Math.PI,slide=s.frame-p.lastScrape<60;
   if(flip&&upright)return [5000,"Flip"];if(!top&&slide)return [4000,"Under-slide"];if(top&&slide&&upright)return [3000,"Upright slide"];if(top&&slide)return [750,"Sideways slide"];if(top&&upright)return [1000,"Upright landing"];if(top)return [250,"Sideways landing"];return [500,"Underside landing"];
  }
+ function applyControls(rocket,k,dt=STEP){
+  const position=rocket.GetPosition();
+   if(position.x<0||position.x>W/SCALE)rocket.SetPosition(new V((position.x%(W/SCALE)+W/SCALE)%(W/SCALE),position.y));
+  const pos=rocket.GetPosition(),angle=rocket.GetAngle(),sin=Math.sin(angle),cos=Math.cos(angle),ms=dt*1000;
+  if(k.up)rocket.ApplyImpulse(new V(400*dt*sin,-400*dt*cos),new V(pos.x-2.4*sin,pos.y+2.4*cos));
+  const a=(angle%TAU+TAU)%TAU,slow=Math.abs(rocket.GetAngularVelocity())<.1,nearFloor=pos.y*SCALE>FLOOR-20;
+  if(k.right){const lever=slow&&nearFloor&&a>3.8&&a<4.8?200:1.7;rocket.ApplyImpulse(new V(.025*ms*cos,.02*ms*sin),new V(pos.x+sin*lever,pos.y-cos*lever))}
+  if(k.left){const lever=slow&&nearFloor&&a>1.8&&a<1.9?200:1.7;rocket.ApplyImpulse(new V(-.025*ms*cos,-.02*ms*sin),new V(pos.x+sin*lever,pos.y-cos*lever))}
+ }
  function step(s){
   s.frame++;
   for(const p of s.players.values()){
    if(p.dead){if(s.frame>=p.respawnAt)spawn(s,p);else continue}
    const rocket=p.body,position=rocket.GetPosition(),v=rocket.GetLinearVelocity(),k=s.frame-p.lastInput<=30?p.input:{},dt=STEP;
    p.preSpeed=v.Length();p.preVx=v.x;p.preVy=v.y;
-   if(position.x<0||position.x>W/SCALE)rocket.SetPosition(new V((position.x%(W/SCALE)+W/SCALE)%(W/SCALE),position.y));
-  const pos=rocket.GetPosition(),angle=rocket.GetAngle(),sin=Math.sin(angle),cos=Math.cos(angle),ms=dt*1000;
-  p.thrust=!!k.up;
-  if(k.up)rocket.ApplyImpulse(new V(400*dt*sin,-400*dt*cos),new V(pos.x-2.4*sin,pos.y+2.4*cos));
-  const a=(angle%TAU+TAU)%TAU,slow=Math.abs(rocket.GetAngularVelocity())<.1,nearFloor=pos.y*SCALE>FLOOR-20;
-  if(k.right){const lever=slow&&nearFloor&&a>3.8&&a<4.8?200:1.7;rocket.ApplyImpulse(new V(.025*ms*cos,.02*ms*sin),new V(pos.x+sin*lever,pos.y-cos*lever))}
-  if(k.left){const lever=slow&&nearFloor&&a>1.8&&a<1.9?200:1.7;rocket.ApplyImpulse(new V(-.025*ms*cos,-.02*ms*sin),new V(pos.x+sin*lever,pos.y-cos*lever))}
+   p.thrust=!!k.up;applyControls(rocket,k,dt);
+
 
   }
   s.world.Step(STEP,10,10);s.world.ClearForces();
@@ -87,6 +95,21 @@ function multiplayerEngine(){
   }
   if(winner){const [n,label]=points(winner,s);winner.score+=n;winner.lastAngle=winner.body.GetAngle();s.event={text:winner.name+" · "+label+" +"+n.toLocaleString(),frame:s.frame};s.world.DestroyBody(s.platform);goal(s)}
  }
- function snapshot(s){return {t:"state",frame:s.frame,target:s.target,event:s.event,players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,score:p.score,crashes:p.crashes,contacts:p.contacts,dead:!!p.dead,respawn:p.dead?Math.max(0,(p.respawnAt-s.frame)/60):0,up:!!p.thrust,reason:p.reason}))}}
- return {W,H,FLOOR,STEP,CONTACT,MAX,make,add,remove,input,step,snapshot};
+ function snapshot(s){return {t:"state",frame:s.frame,target:s.target,event:s.event,players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,score:p.score,crashes:p.crashes,contacts:p.contacts,dead:!!p.dead,respawn:p.dead?Math.max(0,(p.respawnAt-s.frame)/60):0,up:!!p.thrust,reason:p.reason}))}}
+ // Local presentation only: collisions and awards remain host-authoritative.
+ function predictor(){
+  const world=new D.b2World(new V(0,40),true);
+  body(world,D.b2Body.b2_staticBody,W/(2*SCALE),FLOOR/SCALE+1.6,box(W/SCALE,3.2),1,.4);
+  const rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-1.8,rocketShape(),.75,.4);
+  let platform=null,goalId=null;
+  function reset(q,target){
+   if(goalId!==target.id){if(platform)world.DestroyBody(platform);platform=body(world,D.b2Body.b2_staticBody,target.x/SCALE,target.y/SCALE+1.3,box(15,2.6),1,.2);goalId=target.id}
+   rocket.SetPositionAndAngle(new V(q.x/SCALE,q.y/SCALE),q.a);
+   rocket.SetLinearVelocity(new V(q.vx/SCALE,q.vy/SCALE));rocket.SetAngularVelocity(q.av||0);rocket.SetAwake(true);world.ClearForces();
+  }
+  function tick(k){applyControls(rocket,k);world.Step(STEP,10,10);world.ClearForces()}
+  function pose(){const pos=rocket.GetPosition();return {x:(pos.x*SCALE%W+W)%W,y:pos.y*SCALE,a:norm(rocket.GetAngle())}}
+  return {reset,tick,pose};
+ }
+ return {W,H,FLOOR,STEP,CONTACT,MAX,make,add,remove,input,step,snapshot,predictor};
 }
