@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0F1D2B"><meta name="description" content="Collect stars and land your rocket safely in this free browser arcade game."><title>Rocket Lander!</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800;900&family=IBM+Plex+Mono:wght@500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap"><style>
+:root{color-scheme:dark;--paper:#0f1d2b;--surface:#122130;--line:#34495e;--ink:#e3ebf1;--muted:#b3c2ce;--accent:#f4be36;--mono:"IBM Plex Mono",monospace;--display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"Instrument Sans",system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 0,#243d55,transparent 60%),var(--paper);color:var(--ink);font:15px/1.5 var(--body);min-height:100vh}main{max-width:1000px;margin:auto;padding:24px 16px 40px}a{color:var(--muted);text-decoration:none}a:hover{text-decoration:underline}h1,h2,p{margin:0}header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:18px 0}.eyebrow,.label{font:600 11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}h1{font:900 clamp(42px,7vw,70px)/.9 var(--display);text-transform:uppercase;margin:8px 0}h1 span{color:var(--accent)}button{font:700 15px var(--body);border:1px solid var(--line);border-radius:8px;padding:11px 15px;background:#203548;color:var(--ink);cursor:pointer}button:hover:not(:disabled){background:#304c65}button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible,canvas:focus-visible{outline:2px solid #72aae8;outline-offset:3px}.primary{background:var(--accent);color:#261c02;border:0;padding:13px 24px}.primary:hover:not(:disabled){background:#ffcf5a}.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}.stat{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0}.value{display:block;font:600 clamp(15px,2.4vw,23px) var(--mono);margin-top:4px}.safe{color:#79e5b5}.bar{height:4px;background:#34495e;border-radius:8px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:var(--accent);width:100%}.stage{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b142a}canvas{width:100%;height:auto;display:block;aspect-ratio:16/9}.overlay{position:absolute;inset:0;display:grid;place-items:center;background:#08122180;padding:8px}.overlay[hidden]{display:none}.dialog{text-align:center;background:#122130f2;border:1px solid #52687c;border-radius:12px;padding:clamp(9px,3vw,30px);max-width:420px;box-shadow:0 16px 50px #0006}.dialog h2{font:900 clamp(24px,5vw,46px)/1 var(--display);text-transform:uppercase}.dialog p{color:var(--muted);margin:10px 0 16px}.controls{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}.controls .buttons{display:flex;gap:8px}.touch{display:flex;justify-content:center;gap:10px;margin:14px 0 0}.touch button{min-width:72px;min-height:48px;touch-action:none;user-select:none}.touch button.held{background:var(--accent);color:#261c02}.hint{color:var(--muted);font-size:13px;margin-top:14px}kbd{font:600 12px var(--mono);color:var(--ink);background:#26394b;border-radius:4px;padding:3px 5px}.status{color:#79e5b5;font:600 11px var(--mono);letter-spacing:.06em}@media(max-width:560px){header{align-items:start;flex-direction:column}.stats{grid-template-columns:repeat(3,1fr)}.stat{padding:7px 8px}.dialog p{font-size:12px;margin:6px 0 9px}.primary{padding:8px 15px}.touch button{flex:1}.label{font-size:10px}}@media(pointer:fine) and (min-width:800px){.touch{display:none}}
+</style></head><body><main><a href="../">← All games</a><header><div><div class="eyebrow">Solo arcade · Flight challenge</div><h1>Rocket <span>Lander!</span></h1><p>Collect stars. Stick the landing. Go again.</p></div><div><span class="label">Personal best</span><strong class="value" id="best">0</strong></div></header>
+<section class="stats" aria-label="Flight instruments"><div class="stat"><span class="label">Score</span><strong class="value" id="score">0</strong></div><div class="stat"><span class="label">Sector</span><strong class="value" id="level">01</strong></div><div class="stat"><span class="label">Fuel</span><strong class="value" id="fuel">100%</strong><div class="bar" aria-hidden="true"><i id="fuelbar"></i></div></div><div class="stat"><span class="label">Speed</span><strong class="value" id="speed">0</strong></div><div class="stat"><span class="label">Tilt</span><strong class="value" id="angle">0°</strong></div></section>
+<div class="stage"><canvas id="field" width="960" height="540" tabindex="0" aria-label="Rocket flight area. Fly through stars and land on the green platform.">Your browser does not support canvas.</canvas><div class="overlay" id="overlay"><div class="dialog" aria-live="polite"><h2 id="headline">Ready for liftoff?</h2><p id="message">Collect stars, then land gently on the green pad.</p><button class="primary" id="action">Start flight</button></div></div></div>
+<div class="controls"><span class="status" id="status">FLIGHT CONTROL</span><div class="buttons"><button id="pause" disabled>Pause</button><button id="restart">Restart</button></div></div><div class="touch" aria-label="Touch flight controls"><button data-key="left" aria-label="Rotate left">↶ Left</button><button data-key="up" aria-label="Thrust">↑ Thrust</button><button data-key="right" aria-label="Rotate right">Right ↷</button></div>
+<p class="hint"><kbd>←</kbd> <kbd>→</kbd> rotate · <kbd>↑</kbd> or <kbd>Space</kbd> thrust · <kbd>P</kbd> pause · <kbd>R</kbd> restart. Land upright at low speed. Stars earn 100 points each; safe landings earn a bonus and refill fuel for the next sector.</p></main><script>function engine(){
+ const W=960,H=540,STEP=1/120;
+ function make(level,score=0){
+ const padW=Math.max(78,150-(level-1)*8),px=680+Math.sin(level*2.2)*95,py=435-Math.min(50,(level-1)*5);
+ const terrain=[[0,470],[100,458],[180,480],[270,405],[350,445],[410,390],[px-padW/2-55,py-32],[px-padW/2,py],[px+padW/2,py],[px+padW/2+65,py-57],[960,450]];
+ const stars=[[210,142],[350,215],[470,112],[560,250],[px,py-105]].map(([x,y],i)=>({x,y:y+Math.sin(level+i*2)*22,hit:false}));
+ return {level,score,px,py,padW,terrain,stars,x:105,y:105,vx:30,vy:0,a:0,fuel:100,state:"flying",thrust:false,reason:""};
+ }
+ function ground(s,x){for(let i=1;i<s.terrain.length;i++){const [x1,y1]=s.terrain[i-1],[x2,y2]=s.terrain[i];if(x<=x2)return y1+(y2-y1)*(x-x1)/(x2-x1)}return 450}
+ function point(s,x,y){return [s.x+x*Math.cos(s.a)-y*Math.sin(s.a),s.y+x*Math.sin(s.a)+y*Math.cos(s.a)]}
+ function step(s,k,dt=STEP){
+ if(s.state!=="flying")return;
+ s.a=(s.a+((k.right?1:0)-(k.left?1:0))*2.65*dt+Math.PI*3)%(Math.PI*2)-Math.PI;
+ s.thrust=!!k.up&&s.fuel>0;
+ if(s.thrust){s.vx+=Math.sin(s.a)*145*dt;s.vy-=Math.cos(s.a)*145*dt;s.fuel=Math.max(0,s.fuel-8*dt)}
+ s.vy+=53*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;
+ for(const q of s.stars)if(!q.hit&&Math.hypot(s.x-q.x,s.y-q.y)<27){q.hit=true;s.score+=100}
+ const feet=[point(s,-13,16),point(s,13,16)],body=[point(s,0,-19),point(s,-9,10),point(s,9,10)];
+ const touches=([x,y])=>y>=ground(s,x);
+ if(s.x<15||s.x>W-15||s.y<20){s.state="crashed";s.reason="You left the flight zone."}
+ else if([...feet,...body].some(touches)){
+ const pad=feet.every(([x])=>x>=s.px-s.padW/2&&x<=s.px+s.padW/2);
+ if(pad&&s.vy>=0&&s.vy<=72&&Math.abs(s.vx)<=45&&Math.abs(s.a)<=.24&&feet.some(touches)&&!body.some(touches)){
+ s.state="landed";s.y=s.py-16;s.a=s.vx=s.vy=0;const bonus=250+Math.floor(s.fuel)*2;s.score+=bonus;s.reason="+"+bonus+" landing bonus.";
+ }else{s.state="crashed";s.reason=!pad?"Missed the landing pad.":Math.abs(s.a)>.24?"Keep the rocket upright.":"Too much speed at touchdown."}
+ }
+ if(s.state!=="flying")s.thrust=false;
+ }
+ return {W,H,STEP,make,ground,step};
+}
+(function game(){
+ const {W,H,STEP,make,step}=engine(),$=id=>document.getElementById(id),g=$("field").getContext("2d");
+ const keys=new Set(),pointers=new Map(),map={ArrowLeft:"left",a:"left",ArrowRight:"right",d:"right",ArrowUp:"up",w:"up"," ":"up"};
+ let s=make(1),mode="ready",best=0,last=0,acc=0,clock=0,particles=[];
+ try{best=Number(localStorage.getItem("rocket-lander-best"))||0}catch{}
+ function show(title,copy,button){$("overlay").hidden=false;$("headline").textContent=title;$("message").textContent=copy;$("action").textContent=button}
+ function hide(){$("overlay").hidden=true}
+ function clear(){keys.clear();pointers.clear();document.querySelectorAll("[data-key]").forEach(b=>b.classList.remove("held"))}
+ function start(next=false){clear();s=make(next?s.level+1:1,next?s.score:0);particles=[];mode="play";acc=0;hide();$("field").focus();hud()}
+ function pause(){if(mode==="play"){mode="paused";clear();show("Paused","Take your time, pilot.","Resume")}else if(mode==="paused"){mode="play";hide();acc=0;$("field").focus()}}
+ function action(){if(mode==="paused")pause();else start(mode==="landed")}
+ function save(){if(s.score>best){best=s.score;try{localStorage.setItem("rocket-lander-best",String(best))}catch{}}}
+ function hud(){
+ $("score").textContent=s.score.toLocaleString();$("best").textContent=best.toLocaleString();$("level").textContent=String(s.level).padStart(2,"0");$("fuel").textContent=Math.ceil(s.fuel)+"%";$("fuelbar").style.width=s.fuel+"%";
+ $("speed").textContent=Math.round(Math.hypot(s.vx,s.vy))+" m/s";$("angle").textContent=Math.round(Math.abs(s.a)*180/Math.PI)+"°";
+ $("speed").classList.toggle("safe",Math.abs(s.vx)<=45&&s.vy>=0&&s.vy<=72);$("angle").classList.toggle("safe",Math.abs(s.a)<=.24);
+ $("status").textContent=mode==="play"?(s.fuel<=0?"OUT OF FUEL":s.stars.filter(q=>q.hit).length+" / "+s.stars.length+" STARS COLLECTED"):mode==="landed"?"TOUCHDOWN":mode==="crashed"?"MISSION FAILED":"FLIGHT CONTROL";
+ $("pause").disabled=!(mode==="play"||mode==="paused");$("pause").textContent=mode==="paused"?"Resume":"Pause";
+ }
+ function spark(x,y,n,crash=false){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=crash?40+Math.random()*140:15+Math.random()*55;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:crash?.8+Math.random()*.5:.5,max:crash?1.3:.5,color:crash?"#ff9b65":"#f4be36",r:crash?3:2})}}
+ function update(dt){
+ if(mode==="play"){
+ const old=s.stars.map(q=>q.hit),input=[...keys,...pointers.values()];step(s,{left:input.includes("left"),right:input.includes("right"),up:input.includes("up")},dt);
+ s.stars.forEach((q,i)=>{if(q.hit&&!old[i]){spark(q.x,q.y,12);save()}});
+ if(s.thrust&&Math.random()<.5){const dx=-Math.sin(s.a),dy=Math.cos(s.a);particles.push({x:s.x+dx*17,y:s.y+dy*17,vx:s.vx+dx*85+(Math.random()-.5)*22,vy:s.vy+dy*85,life:.28,max:.28,color:"#ffa65c",r:2+Math.random()*2})}
+ if(s.state!=="flying"){mode=s.state;clear();save();if(mode==="crashed"){spark(s.x,s.y,48,true);show("Crash landing",s.reason+" Final score: "+s.score.toLocaleString()+".","Try again")}else show("Touchdown!",s.reason+" Total: "+s.score.toLocaleString()+".","Next sector")}
+ }
+ if(mode!=="paused"){for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt}particles=particles.filter(p=>p.life>0)}
+ }
+ function star(x,y,r){g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,d=i%2?r*.45:r,xx=x+Math.cos(a)*d,yy=y+Math.sin(a)*d;i?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.closePath()}
+ function draw(){
+ const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#0b142a");bg.addColorStop(1,"#233a54");g.fillStyle=bg;g.fillRect(0,0,W,H);
+ for(let i=0;i<85;i++){const x=(i*137.59+22)%W,y=(i*79.71+15)%390;g.globalAlpha=.3+.4*(Math.sin(x+clock*.7)+1)/2;g.fillStyle="#d6e6ff";g.beginPath();g.arc(x,y,i%7===0?1.7:.8,0,Math.PI*2);g.fill()}g.globalAlpha=1;
+ g.fillStyle="#253b54";g.beginPath();g.moveTo(0,420);for(let x=0;x<=W;x+=80)g.lineTo(x,355+Math.sin(x*.012+2)*48+Math.cos(x*.031)*13);g.lineTo(W,H);g.lineTo(0,H);g.fill();
+ g.beginPath();s.terrain.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fillStyle="#34495e";g.fill();g.strokeStyle="#6d8296";g.lineWidth=2;g.stroke();
+ g.fillStyle="#79e5b5";g.fillRect(s.px-s.padW/2,s.py-3,s.padW,5);g.fillStyle="#b2f6d8";g.font="600 12px monospace";g.textAlign="center";g.fillText("LAND HERE",s.px,s.py+23);
+ g.strokeStyle="#79e5b550";g.setLineDash([4,7]);g.beginPath();g.moveTo(s.px,s.py-65);g.lineTo(s.px,s.py-8);g.stroke();g.setLineDash([]);
+ for(const q of s.stars)if(!q.hit){g.fillStyle="#f4be36";g.shadowColor="#f4be36";g.shadowBlur=13;star(q.x,q.y,10+Math.sin(clock*3+q.x)*1.5);g.fill();g.shadowBlur=0}
+ for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r,0,Math.PI*2);g.fill()}g.globalAlpha=1;
+ if(mode!=="crashed"){g.save();g.translate(s.x,s.y);g.rotate(s.a);
+ if(s.thrust&&mode==="play"){g.fillStyle="#ff9b65";g.beginPath();g.moveTo(-5,12);g.lineTo(0,25+Math.random()*9);g.lineTo(5,12);g.fill()}
+ g.fillStyle="#f7815c";g.beginPath();g.moveTo(-7,1);g.lineTo(-13,16);g.lineTo(-5,13);g.moveTo(7,1);g.lineTo(13,16);g.lineTo(5,13);g.fill();
+ g.fillStyle="#e3ebf1";g.strokeStyle="#8faac3";g.lineWidth=1.5;g.beginPath();g.moveTo(0,-19);g.quadraticCurveTo(12,-7,8,10);g.lineTo(-8,10);g.quadraticCurveTo(-12,-7,0,-19);g.closePath();g.fill();g.stroke();g.fillStyle="#72aae8";g.beginPath();g.arc(0,-5,4,0,Math.PI*2);g.fill();
+ g.strokeStyle="#e3ebf1";g.lineWidth=2;g.beginPath();g.moveTo(-13,16);g.lineTo(-7,16);g.moveTo(7,16);g.lineTo(13,16);g.stroke();g.restore()}
+ }
+ function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(mode!=="paused")clock+=dt;acc+=dt;while(acc>=STEP){update(STEP);acc-=STEP}draw();hud();requestAnimationFrame(frame)}
+ addEventListener("keydown",e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key;if(map[k]&&!(e.target instanceof HTMLButtonElement&&k===" ")){e.preventDefault();if(mode==="play")keys.add(map[k])}else if(k==="Escape"||k==="p"){e.preventDefault();if(!e.repeat)pause()}else if(k==="r"&&!e.repeat){e.preventDefault();start()}else if(k==="Enter"&&mode!=="play"&&!(e.target instanceof HTMLButtonElement)&&!e.repeat){e.preventDefault();action()}});
+ addEventListener("keyup",e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;if(map[k])keys.delete(map[k])});
+ addEventListener("blur",()=>{clear();if(mode==="play")pause()});document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode==="play")pause()});
+ for(const b of document.querySelectorAll("[data-key]")){b.addEventListener("pointerdown",e=>{e.preventDefault();if(mode!=="play")return;b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b.dataset.key);b.classList.add("held")});for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>{pointers.delete(e.pointerId);if(![...pointers.values()].includes(b.dataset.key))b.classList.remove("held")})}
+ $("action").addEventListener("click",action);$("pause").addEventListener("click",pause);$("restart").addEventListener("click",()=>start());show("Ready for liftoff?","Collect stars, then land gently on the green pad. Watch your speed, angle and fuel.","Start flight");hud();requestAnimationFrame(frame);
+})();</script></body></html>
