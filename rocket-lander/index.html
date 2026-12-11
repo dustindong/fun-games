@@ -4,51 +4,87 @@
 <section class="stats" aria-label="Flight instruments"><div class="stat"><span class="label">Score</span><strong class="value" id="score">0</strong></div><div class="stat"><span class="label">Speed</span><strong class="value" id="speed">0</strong></div><div class="stat"><span class="label">Tilt</span><strong class="value" id="angle">0°</strong></div><div class="stat"><span class="label">Platform timer</span><strong class="value" id="timer">—</strong></div></section>
 <div class="stage"><canvas id="field" width="960" height="472" tabindex="0" aria-label="Rocket flight area. Lift off from the floor and land on the green platform.">Your browser does not support canvas.</canvas><div class="overlay" id="overlay" hidden><div class="dialog" aria-live="polite"><h2 id="headline">Crash landing</h2><p id="message"></p><button class="primary" id="action">Try again</button></div></div></div>
 <div class="controls"><span class="status" id="status">FLIGHT CONTROL</span><div class="buttons"><button id="pause" disabled>Pause</button><button id="restart">Restart</button></div></div><div class="touch" aria-label="Touch flight controls"><button data-key="left" aria-label="Rotate left">↶ Left</button><button data-key="up" aria-label="Thrust">↑ Thrust</button><button data-key="right" aria-label="Rotate right">Right ↷</button></div>
-<p class="hint"><kbd>↑</kbd> thrust · <kbd>←</kbd> rotate left · <kbd>→</kbd> rotate right. Tap left or right gently to steer. Land slowly and upright. Each platform earns 1,000 points, then fades away. Fly past either side to wrap around. Press R after a crash.</p></main><script>function engine(){
- const W=960,H=472,FLOOR=471,STEP=1/120,GRAVITY=150,THRUST=325,LAND_SPEED=68,MAX_TILT=.30,WAIT=1.6,ROTATION=4.8,HALF_W=4.5,HALF_H=7,FRICTION=52;
- const wrap=x=>(x%W+W)%W;
- function next(s,prev){
-  let x,y;for(let i=0;i<30;i++){x=90+s.random()*(W-180);y=42+s.random()*(FLOOR-120);if(!prev||Math.hypot(x-prev.x,y-prev.y)>=95)break}
-  return {x,y,w:59,id:s.score/1000+1,expires:null};
+<p class="hint"><kbd>↑</kbd> thrust · <kbd>←</kbd> rotate left · <kbd>→</kbd> rotate right. Tap left or right gently to steer. Control momentum and avoid hard impacts. Stay in contact with a platform until it fades. Upright landings earn 1,000 points; sideways landings, slides and flips score differently. Fly past either side to wrap around. Press R after a crash.</p></main><script src="https://cdn.jsdelivr.net/npm/box-2d-web@2.1.3/Box2dWeb-2.1.a.3.min.js"></script><script>function engine(){
+ const W=960,H=472,FLOOR=471,SCALE=4,STEP=1/60,WAIT=99/60,HALF_H=7.2,LAND_SPEED=200,MAX_TILT=1;
+ const B=globalThis.Box2D,D=B.Dynamics,V=B.Common.Math.b2Vec2,Poly=B.Collision.Shapes.b2PolygonShape;
+ const TAU=2*Math.PI,norm=a=>((a+Math.PI)%TAU+TAU)%TAU-Math.PI;
+ function body(world,type,x,y,shape,density,friction){
+  const def=new D.b2BodyDef();def.type=type;def.position.Set(x,y);
+  const fixture=new D.b2FixtureDef();fixture.shape=shape;fixture.density=density;fixture.friction=friction;fixture.restitution=.1;
+  const result=world.CreateBody(def);result.CreateFixture(fixture);return result;
  }
- function make(random=Math.random){const s={x:W/2,y:FLOOR-HALF_H,vx:0,vy:0,a:0,score:0,t:0,rest:"floor",target:null,old:null,thrust:false,state:"playing",reason:"",random};s.target=next(s,null);return s}
- function crash(s,reason){s.state="crashed";s.reason=reason;s.thrust=false}
+ function box(w,h){const p=new Poly();p.SetAsBox(w/2,h/2);return p}
+ function goal(s){
+  const x=(175+s.random()*(W/SCALE*10-350))*SCALE/10;
+  const y=(50+s.random()*(H/SCALE*10-300))*SCALE/10;
+  const p={x,y:y-1.3*SCALE,w:15*SCALE,expires:null};
+  s.platform=body(s.world,D.b2Body.b2_staticBody,x/SCALE,y/SCALE,box(15,2.6),1,.2);
+  s.target=p;s.old=null;s.contacts=0;
+ }
+ function sync(s){
+  const p=s.rocket.GetPosition(),v=s.rocket.GetLinearVelocity();
+  s.x=p.x*SCALE;s.y=p.y*SCALE;s.vx=v.x*SCALE;s.vy=v.y*SCALE;s.a=norm(s.rocket.GetAngle());
+ }
+ function make(random=Math.random){
+  const world=new D.b2World(new V(0,40),true);
+  const s={world,random,score:0,t:0,frame:0,contacts:0,lastAngle:0,lastImpact:-Infinity,lastScrape:-Infinity,scrape:0,rest:"floor",state:"playing",reason:"",thrust:false,left:false,right:false,old:null,target:null,award:""};
+  s.floor=body(world,D.b2Body.b2_staticBody,W/(2*SCALE),FLOOR/SCALE+1.6,box(W/SCALE,3.2),1,.4);
+  // Independently authored convex outline with the source's dimensions and density.
+  const shape=new Poly();const points=[[-.6,-1.3],[-.5,-1.5],[0,-1.8],[.5,-1.5],[.6,-1.3],[1.2,.7],[.9,1.8],[-.9,1.8],[-1.2,.7]].map(([x,y])=>new V(x,y));shape.SetAsArray(points,points.length);
+  s.rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-1.8,shape,.75,.4);
+  goal(s);sync(s);
+  const listener=new D.b2ContactListener();
+  listener.PostSolve=(contact,impulse)=>{
+   if(s.state!=="playing"||s.t-s.lastImpact<.1)return;
+   const a=contact.GetFixtureA().GetBody(),b=contact.GetFixtureB().GetBody();
+   if(a!==s.rocket&&b!==s.rocket)return;
+   s.lastImpact=s.t;
+   const values=impulse.normalImpulses,mean=values.reduce((sum,v)=>sum+v,0)/values.length;
+   if(mean>=3&&(mean>90||s.preSpeed>50)){s.state="crashed";s.reason="Impact was too hard.";s.thrust=false;}
+  };
+  world.SetContactListener(listener);return s;
+ }
+ function award(s){
+  const angle=s.rocket.GetAngle(),a=(angle%TAU+TAU)%TAU,upright=a<1||a>5;
+  const top=s.rocket.GetPosition().y<=s.platform.GetPosition().y;
+  const flip=Math.abs(angle-s.lastAngle)>1.5*Math.PI,slide=s.frame-s.lastScrape<60;
+  let n,label;
+  if(flip&&upright){n=5000;label="Flip"}
+  else if(!top&&slide){n=4000;label="Under-slide"}
+  else if(top&&slide&&upright){n=3000;label="Upright slide"}
+  else if(top&&slide){n=750;label="Sideways slide"}
+  else if(top&&upright){n=1000;label="Upright landing"}
+  else if(top){n=250;label="Sideways landing"}
+  else{n=500;label="Underside landing"}
+  s.score+=n;s.award=label+" +"+n.toLocaleString();s.lastAngle=angle;s.world.DestroyBody(s.platform);goal(s);
+ }
  function step(s,k,dt=STEP){
   if(s.state!=="playing")return;
-  s.t+=dt;
-  if(s.old&&s.t>=s.old.expires-1e-9){const p=s.old;if(s.rest===p.id)s.rest=null;s.old=null;s.target=next(s,p)}
-  const turn=(k.right?1:0)-(k.left?1:0);
-  s.a=(s.a+turn*ROTATION*dt+Math.PI*3)%(Math.PI*2)-Math.PI;s.thrust=!!k.up;
-  if(s.rest!==null){
-   const p=s.rest==="floor"?{x:W/2,w:W,y:FLOOR}:s.old;
-   if(!p)s.rest=null;
-   else if(s.thrust&&Math.cos(s.a)*THRUST>GRAVITY)s.rest=null;
-   else{
-    if(!turn)s.a*=Math.max(0,1-dt*5);
-    s.vx=Math.sign(s.vx)*Math.max(0,Math.abs(s.vx)-FRICTION*dt);s.vy=0;s.x=wrap(s.x+s.vx*dt);s.y=p.y-HALF_H;
-    if(s.rest!=="floor"&&Math.abs(s.x-p.x)>p.w/2+HALF_W)s.rest=null;else return;
-   }
+  s.t+=dt;s.frame++;
+  const rocket=s.rocket,p=rocket.GetPosition(),velocity=rocket.GetLinearVelocity();
+  s.preSpeed=velocity.Length();
+  let onGoal=false,onFloor=false;
+  for(let c=rocket.GetContactList();c;c=c.next){
+   if(!c.contact.IsTouching())continue;
+   if(c.other===s.platform)onGoal=true;if(c.other===s.floor)onFloor=true;
   }
-  const ox=s.x,oy=s.y;
-  if(s.thrust){s.vx+=Math.sin(s.a)*THRUST*dt;s.vy-=Math.cos(s.a)*THRUST*dt}
-  s.vy+=GRAVITY*dt;const nx=ox+s.vx*dt;s.x=wrap(nx);s.y+=s.vy*dt;
-  if(s.y<HALF_H){s.y=HALF_H;s.vy=Math.max(0,s.vy)}
-  if(s.vy<0)return;
-  const surfaces=[s.target,s.old,{id:"floor",x:W/2,w:W,y:FLOOR}].filter(Boolean).sort((a,b)=>a.y-b.y);
-  for(const p of surfaces){
-   if(oy+HALF_H>p.y+1e-6||s.y+HALF_H<p.y)continue;
-   const frac=Math.max(0,Math.min(1,(p.y-HALF_H-oy)/(s.y-oy||1))),x=wrap(ox+(nx-ox)*frac),floor=p.id==="floor";
-   if(!floor&&(x+HALF_W<p.x-p.w/2||x-HALF_W>p.x+p.w/2))continue;
-   if(s.vy>(floor?85:LAND_SPEED)||Math.abs(s.vx)>(floor?115:85)||Math.abs(s.a)>(floor?.6:MAX_TILT)){crash(s,Math.abs(s.a)>(floor?.6:MAX_TILT)?"Straighten your rocket before landing.":"Landing was too fast.");return}
-   s.x=x;s.y=p.y-HALF_H;s.vy=0;s.rest=p.id;s.thrust=false;
-   if(p===s.target){s.score+=1000;s.old={...p,expires:s.t+WAIT};s.target=null}
-   return;
-  }
-  if(s.y+HALF_H>FLOOR+1)crash(s,"You hit the floor.");
+  s.rest=onFloor?"floor":onGoal?"platform":null;
+  if((onGoal||onFloor)&&s.preSpeed>7){if(++s.scrape>10)s.lastScrape=s.frame}else s.scrape=0;
+  if(onGoal&&++s.contacts>=99)award(s);
+  if(s.contacts>0){s.old={...s.target,expires:s.t+(99-s.contacts)*STEP};}
+  if(p.x<0||p.x>W/SCALE)rocket.SetPosition(new V((p.x%(W/SCALE)+W/SCALE)%(W/SCALE),p.y));
+  const pos=rocket.GetPosition(),angle=rocket.GetAngle(),sin=Math.sin(angle),cos=Math.cos(angle),ms=dt*1000;
+  s.thrust=!!k.up;s.left=!!k.left;s.right=!!k.right;
+  if(k.up)rocket.ApplyImpulse(new V(400*dt*sin,-400*dt*cos),new V(pos.x-2.4*sin,pos.y+2.4*cos));
+  const a=(angle%TAU+TAU)%TAU,slow=Math.abs(rocket.GetAngularVelocity())<.1,nearFloor=pos.y*SCALE>FLOOR-20;
+  if(k.right){const lever=slow&&nearFloor&&a>3.8&&a<4.8?200:1.7;rocket.ApplyImpulse(new V(.025*ms*cos,.02*ms*sin),new V(pos.x+sin*lever,pos.y-cos*lever))}
+  if(k.left){const lever=slow&&nearFloor&&a>1.8&&a<1.9?200:1.7;rocket.ApplyImpulse(new V(-.025*ms*cos,-.02*ms*sin),new V(pos.x+sin*lever,pos.y-cos*lever))}
+  s.world.Step(dt,10,10);s.world.ClearForces();sync(s);
  }
- return {W,H,FLOOR,STEP,LAND_SPEED,MAX_TILT,WAIT,HALF_W,HALF_H,make,step};
+ return {W,H,FLOOR,STEP,WAIT,HALF_H,LAND_SPEED,MAX_TILT,make,step};
 }
 (function game(){
+ if(!globalThis.Box2D){document.getElementById("status").textContent="Physics library could not load. Refresh to try again.";return}
  const {W,H,FLOOR,STEP,LAND_SPEED,MAX_TILT,WAIT,HALF_H,make,step}=engine(),$=id=>document.getElementById(id),g=$("field").getContext("2d");
  const keys=new Set(),pointers=new Map(),map={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  let s=make(),mode="play",best=0,last=0,acc=0,particles=[];
@@ -64,7 +100,7 @@
  const speed=Math.hypot(s.vx,s.vy),left=s.old?Math.max(0,s.old.expires-s.t):0;
  $("score").textContent=s.score.toLocaleString();$("best").textContent=best.toLocaleString();$("speed").textContent=Math.round(speed);$("angle").textContent=Math.round(Math.abs(s.a)*180/Math.PI)+"°";$("timer").textContent=s.old?left.toFixed(1)+"s":"—";
  $("speed").classList.toggle("safe",speed<=LAND_SPEED);$("speed").classList.toggle("danger",speed>LAND_SPEED);$("angle").classList.toggle("safe",Math.abs(s.a)<=MAX_TILT);$("timer").classList.toggle("danger",!!s.old&&left<1);
- $("status").textContent=mode==="crashed"?"FLIGHT ENDED":s.old?"PLATFORM FADING — PREPARE TO FLY":s.rest==="floor"?"LIFT OFF TO THE GREEN PLATFORM":"LAND ON THE GREEN PLATFORM";
+ $("status").textContent=mode==="crashed"?"FLIGHT ENDED":s.old?"PLATFORM FADING — KEEP CONTACT TO SCORE":s.award|| (s.rest==="floor"?"LIFT OFF TO THE GREEN PLATFORM":"LAND ON THE GREEN PLATFORM");
  $("pause").disabled=!(mode==="play"||mode==="paused");$("pause").textContent=mode==="paused"?"Resume":"Pause";
  }
  function spark(x,y,n,color){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=30+Math.random()*100;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.5+Math.random()*.4,max:.9,color,r:2+Math.random()*2})}}
@@ -86,7 +122,7 @@
  g.fillStyle=used?"#f4be36":"#79e5b5";g.fillRect(x,p.y-2,p.w,4);
  if(used){g.fillStyle="#f4be36";g.fillRect(x,p.y+12,p.w*left/WAIT,3)}
  g.font="600 11px monospace";g.textAlign="center";g.fillStyle=used?"#f4be36":"#a5f6d0";
- g.fillText(used?left.toFixed(1)+"s":"LAND HERE  +1,000",p.x,p.y-12);g.restore();
+ g.fillText(used?left.toFixed(1)+"s":"LAND HERE",p.x,p.y-12);g.restore();
  }
  function draw(){
  const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#0b142a");bg.addColorStop(1,"#233a54");g.fillStyle=bg;g.fillRect(0,0,W,H);
@@ -94,10 +130,10 @@
  g.fillStyle="#34495e";g.fillRect(0,FLOOR,W,H-FLOOR);g.fillStyle="#8faac3";g.fillRect(0,FLOOR,W,1);
  if(s.old)platform(s.old,true);else platform(s.target,false);
  for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r*.5,0,Math.PI*2);g.fill()}g.globalAlpha=1;
- if(mode!=="crashed"){for(const dx of [-W,0,W]){g.save();g.translate(s.x+dx,s.y);g.rotate(s.a);
+ if(mode!=="crashed"&&s.y<0){g.fillStyle="#79e5b5";g.beginPath();g.moveTo(s.x,2);g.lineTo(s.x-4,8);g.lineTo(s.x+4,8);g.fill()} if(mode!=="crashed"){for(const dx of [-W,0,W]){g.save();g.translate(s.x+dx,Math.max(8,s.y));g.rotate(s.a);
  // Original rocket illustration, scaled to the unchanged calibrated collision dimensions.
  g.translate(0,.6);g.scale(.35,.4);
- if(s.thrust&&mode==="play"){g.fillStyle="#ff9b65";g.beginPath();g.moveTo(-5,12);g.lineTo(0,25+Math.random()*9);g.lineTo(5,12);g.fill()}
+ if(mode==="play"&&(s.left||s.right)){g.fillStyle="#ff9b65";const side=s.right? -1:1;g.beginPath();g.moveTo(side*7,-8);g.lineTo(side*15,-8);g.lineTo(side*7,-3);g.fill()} if(s.thrust&&mode==="play"){g.fillStyle="#ff9b65";g.beginPath();g.moveTo(-5,12);g.lineTo(0,25+Math.random()*9);g.lineTo(5,12);g.fill()}
  g.fillStyle="#f7815c";g.beginPath();g.moveTo(-7,1);g.lineTo(-13,16);g.lineTo(-5,13);g.moveTo(7,1);g.lineTo(13,16);g.lineTo(5,13);g.fill();
  g.fillStyle="#e3ebf1";g.strokeStyle="#8faac3";g.lineWidth=1.5;g.beginPath();g.moveTo(0,-19);g.quadraticCurveTo(12,-7,8,10);g.lineTo(-8,10);g.quadraticCurveTo(-12,-7,0,-19);g.closePath();g.fill();g.stroke();g.fillStyle="#72aae8";g.beginPath();g.arc(0,-5,4,0,Math.PI*2);g.fill();
  g.strokeStyle="#e3ebf1";g.lineWidth=2;g.beginPath();g.moveTo(-13,16);g.lineTo(-7,16);g.moveTo(7,16);g.lineTo(13,16);g.stroke();g.restore()}}
