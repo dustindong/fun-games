@@ -1,0 +1,42 @@
+/* Responsive arena chrome; world coordinates and physics are unchanged. */
+body{margin:0}
+main{max-width:none;padding:8px 12px 12px;width:100%;margin:0 auto}
+main> a{font-size:12px}
+header{margin:6px 0 10px;align-items:center;flex-direction:row}
+header>div:first-child{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header .eyebrow,header>div:first-child>p:not(:has(a)){display:none}
+h1{font-size:clamp(28px,3vw,40px);margin:2px 0}
+header>div:first-child>p:has(a){margin:0!important}
+header>div:first-child>p>a{padding:7px 12px!important;font-size:13px}
+.stats{gap:6px;margin-bottom:6px}
+.stat{padding:5px 10px}
+.value{font-size:clamp(15px,1.6vw,21px);margin-top:2px}
+.stage{width:100%;margin-inline:auto;border-radius:8px}
+.stage::after{height:7px}
+.stage canvas{width:100%;height:auto;aspect-ratio:960/472}
+.controls{margin-top:6px}
+.controls button,.room-top button{padding:7px 11px;font-size:13px}
+.hint{font-size:12px;margin-top:8px}
+.room-panel{max-width:720px;margin:28px auto}
+.in-game main>header{display:none}
+.room-top{margin:5px 0;gap:6px}
+.room-top .room-actions{margin-top:0}
+#connection{min-height:0;font:500 11px var(--mono);margin:0 0 4px;text-align:right}
+#connection:empty{display:none}
+.arena-layout{grid-template-columns:minmax(0,1fr) 205px;gap:9px}
+.arena-layout>div:first-child{min-width:0}
+.arena-layout.hide-ranks{grid-template-columns:minmax(0,1fr)}
+.arena-layout.hide-ranks .leaderboard{display:none}
+.leaderboard{padding:10px}
+.event{min-height:18px;margin:5px 0 2px;font-size:13px}
+main:fullscreen,body.focus-mode main{background:var(--paper);overflow:auto;max-width:none;width:100%;height:100%}
+body.focus-mode main{position:fixed;inset:0;z-index:20}
+main:fullscreen .hint,body.focus-mode .hint{display:none}
+@media(min-width:800px) and (min-height:500px){
+ .stage{max-width:calc((100dvh - 155px)*2.0338983)}
+ .in-game .stage{max-width:calc((100dvh - 145px)*2.0338983)}
+ main:fullscreen .stage,body.focus-mode .stage{max-width:calc((100dvh - 130px)*2.0338983)}
+ .in-game main:fullscreen .stage,.in-game.focus-mode .stage{max-width:calc((100dvh - 125px)*2.0338983)}
+}
+@media(max-width:820px){.arena-layout{grid-template-columns:1fr}.leaderboard{width:100%}.touch{margin:7px 0}.room-top .room-actions{gap:5px}.room-top button{padding:6px 8px;font-size:12px}}
+@media(max-width:560px){main{padding:6px 8px}.stats{grid-template-columns:repeat(2,1fr)}header>div:first-child{gap:5px}header{gap:8px}.label{font-size:10px}.stat{padding:5px 7px}}
