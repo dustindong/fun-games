@@ -105,3 +105,7 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 .guest-settings{grid-column:1/-1;padding:8px;background:#101322;border:1px solid #55536a;color:#ffcb79;font:600 12px var(--mono)}
 #player-customization[hidden],#color-option[hidden],#host-settings[hidden],#guest-settings[hidden],#unlock-note[hidden]{display:none!important}
 @media(max-width:650px){.host-settings{gap:4px}}
+
+#game.spectator-view .personal-stat,#game.spectator-view .touch{display:none!important}
+#game.spectator-view .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+#game.spectator-view .match-clock{grid-column:auto}
