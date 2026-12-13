@@ -1,5 +1,5 @@
 (function game(){
- const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v7-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
+ const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v8-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects();let lastBeep="",lifetime=0;try{lifetime=Number(localStorage.getItem("rocket-lifetime-captures"))||0}catch{}
@@ -69,7 +69,7 @@
  function publish(){if(!world)return;const m=makeSnapshot();accept(m);broadcast(m)}
  function resetWorld(){
   const roster=[...world.players.values()];
-  world=E.make(Math.random,match.settings.mode,match.settings.arena);for(let i=0;i<roster.length;i++){const p=roster[i];E.add(world,p.id,p.name,p.color,p.skin,i%2);world.players.get(p.id).ready=p.id===myId;}
+  world=E.make(Math.random,match.settings.mode,match.settings.arena);for(let i=0;i<roster.length;i++){const p=roster[i];E.add(world,p.id,p.name,p.color,p.skin,i%2,p.trailStyle);world.players.get(p.id).ready=p.id===myId;}
   finalResults=[];acc=0;lastTick=performance.now();clearInput();
  }
  function startMatch(){
@@ -100,7 +100,8 @@
   if(match.phase!=="lobby")return;const p=world.players.get(id);if(!p)return;
   if(type==="ready")p.ready=value===true;
   if(type==="color"&&E.colors.includes(value)&&![...world.players.values()].some(q=>q.id!==id&&q.color===value))p.color=value;
-  if(type==="skin"&&["classic","delta"].includes(value))p.skin=value;
+  if(type==="skin"&&RocketCosmetics.skinIds.includes(value))p.skin=value;
+  if(type==="trail"&&RocketCosmetics.trailIds.includes(value))p.trailStyle=value;
  }
  function changeSettings(){
   if(!host||match.phase!=="lobby")return;
@@ -130,10 +131,11 @@
   setText("arena-name",arena.name);
   $("join-next").hidden=!!local||mode!=="lobby";$("join-next").disabled=pcount>=E.MAX;
   $("ready-button").hidden=!local||mode!=="lobby"||host;setText("ready-button",local?.ready?"Not ready":"Ready up");
-  $("color-select").disabled=!local;$("skin-select").disabled=!local;
+  $("color-select").disabled=!local;$("skin-select").disabled=!local;$("trail-select").disabled=!local;
   for(const option of $("color-select").options)option.disabled=state.players.some(p=>p.id!==myId&&p.color===option.value);
   if(local&&document.activeElement!==$("color-select"))$("color-select").value=local.color;
-  if(local&&document.activeElement!==$("skin-select"))$("skin-select").value=local.skin;
+  if(local&&document.activeElement!==$("skin-select"))$("skin-select").value=RocketCosmetics.skin(local.skin);
+  if(local&&document.activeElement!==$("trail-select"))$("trail-select").value=RocketCosmetics.trail(local.trailStyle);
   $("delta-option").disabled=lifetime<10;
   setText("unlock-note",lifetime<10?"Delta hull unlock: "+lifetime+"/10 platforms":"Delta hull unlocked");
   $("start-match").hidden=!(host&&mode==="lobby");$("start-match").disabled=pcount<2||!state.players.every(p=>p.ready);
@@ -236,9 +238,9 @@
    if(own){const p=prediction.pose();px=RocketArenas.wrap(p.x+correction.x,arena);py=p.y+correction.y;angle=p.a+correction.a}
    py=Math.max(-ROCKET_MAX_ALTITUDE,py);
    if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,name:q.name+(q.id===myId?" (you)":""),own:q.id===myId});continue}
-   if((own?input.up:q.up)&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,performance.now());
+   if((own?input.up:q.up)&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,performance.now(),q.trailStyle);
    if(q.protected&&active){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,10,0,Math.PI*2);g.stroke();g.globalAlpha=1}
-   for(const dx of px<arena.left+12?[0,span]:px>arena.right-12?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.color,q.skin,own?input.up:q.up);g.restore()}
+   for(const dx of px<arena.left+12?[0,span]:px>arena.right-12?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.color,q.skin,own?input.up:q.up,0,q.trailStyle);g.restore()}
    g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-13));
   }
   fx.draw(g);g.restore();rocketAltitude(g,W,altitude);
@@ -257,10 +259,10 @@
    }
    else{if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}if(playing()&&now-receivedAt<500)predict(dt)}
    const local=localPlayer(),active=playing()&&local&&!local.dead,k=controls();audio.move(!!active&&k.up,!!active&&(k.left||k.right));
-   fx.update(dt);draw();if(now-lastHud>100){lastHud=now;hud()}
+   fx.update(dt);draw();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),$("color-select").value,$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}
   }else audio.stop();requestAnimationFrame(frame)
  }
- $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});
+ $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});$("trail-select").addEventListener("change",()=>lobbyAction("trail",$("trail-select").value));
  $("start-match").addEventListener("click",startMatch);$("rematch").addEventListener("click",returnLobby);
  $("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>leave("You left the room."));
  $("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(url());$("copy").textContent="Copied!";setTimeout(()=>$("copy").textContent="Copy invite link",1800)}catch{window.prompt("Copy invite link",url())}});
