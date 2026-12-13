@@ -44,7 +44,26 @@
  atlas.onload=()=>{atlasState=atlas.naturalWidth===384&&atlas.naturalHeight===122?"ready":"failed"};
  atlas.onerror=()=>{atlasState="failed"};
  atlas.src="rocket-sprite-atlas.webp?v=1";
- const spriteState=()=>atlasState;
+ const exhaustAtlas=new Image();
+ let exhaustState="loading";
+ exhaustAtlas.onload=()=>{exhaustState=exhaustAtlas.naturalWidth===392&&exhaustAtlas.naturalHeight===112?"ready":"failed"};
+ exhaustAtlas.onerror=()=>{exhaustState="failed"};
+ exhaustAtlas.src="thrust-atlas.webp?v=1";
+ const spriteState=()=>atlasState+":"+exhaustState;
+ const exhaustStyles=["default","plasma","ion","crystal","rainbow","fire","neon"];
+ function exhaust(g,style,t){
+  if(exhaustState!=="ready")return false;
+  const index=exhaustStyles.indexOf(style);
+  if(index<0)return false;
+  const reduced=!!cosmeticMotion?.matches;
+  const pulse=reduced?0:Math.sin(t/47),flutter=reduced?0:Math.sin(t/23);
+  const width=(style==="neon"?25:22)*(1+.05*flutter),height=37+3*pulse;
+  g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";
+  // The source is already luminous, transparent artwork. Keep it behind the hull.
+  g.globalAlpha=.94+.06*pulse;
+  g.drawImage(exhaustAtlas,index*56,0,56,112,-width/2,10,width,height);
+  g.restore();return true;
+ }
  const spriteOrder=["classic","delta","retro","mint","comet","star"];
  function hullSprite(skin,color){
   if(atlasState!=="ready"||!["classic","delta"].includes(skin)||!/^#[0-9a-f]{6}$/i.test(color))return null;
@@ -89,7 +108,7 @@
   const retro=RocketCosmetics.retro[skin],effect=RocketCosmetics.trails[RocketCosmetics.trail(trail)];
   const t=cosmeticMotion?.matches?0:now;
   g.save();g.translate(0,.6);g.scale(.35,.4);
-  if(up){
+  if(up&&!exhaust(g,trail,t)){
    const length=27+Math.sin(t/38)*4;
    const flame=g.createLinearGradient(0,10,0,trail==="default"?31:34);flame.addColorStop(0,effect.core);flame.addColorStop(.35,effect.mid);flame.addColorStop(1,effect.tip+"00");
    g.fillStyle=flame;g.beginPath();g.moveTo(-5,11);g.lineTo(0,length);g.lineTo(5,11);g.fill();
