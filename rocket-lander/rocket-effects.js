@@ -13,7 +13,7 @@ function rocketEffects(){
   particles.push({x:x-Math.sin(a)*10.5,y:y+Math.cos(a)*10.5,vx:vx*.3-Math.sin(a)*42,vy:vy*.3+Math.cos(a)*42,life:.28,max:.28,r:1.3,color:RocketCosmetics.particle(style,color,now)})
  }
  function update(dt){for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}compactRocketItems(particles,300);for(const p of labels){p.y-=22*dt;p.life-=dt}compactRocketItems(labels);for(const w of waves)w.life-=dt;compactRocketItems(waves,24);shake=Math.max(0,shake-dt)}
- function draw(g){g.save();for(const w of waves){g.globalAlpha=w.life/.4*.6;g.strokeStyle=w.color;g.lineWidth=1.2;g.beginPath();g.arc(w.x,w.y,6+(1-w.life/.4)*36,0,Math.PI*2);g.stroke()}for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r,0,Math.PI*2);g.fill()}for(const p of labels){g.globalAlpha=Math.min(1,p.life*3);g.fillStyle=p.color;g.font="bold 16px monospace";g.textAlign="center";g.fillText("+1",p.x,p.y)}g.restore()}
+ function draw(g){g.save();for(const w of waves){g.globalAlpha=w.life/.4*.6;g.strokeStyle=w.color;g.lineWidth=1.2;g.beginPath();g.arc(w.x,w.y,6+(1-w.life/.4)*36,0,Math.PI*2);g.stroke()}for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.fillRect(Math.round(p.x-p.r),Math.round(p.y-p.r),Math.max(1,Math.round(p.r*2)),Math.max(1,Math.round(p.r*2)))}for(const p of labels){g.globalAlpha=Math.min(1,p.life*3);g.fillStyle=p.color;g.font="bold 16px monospace";g.textAlign="center";g.fillText("+1",p.x,p.y)}g.restore()}
  function offset(){return shake>0?(Math.random()-.5)*shake*12:0}
  return {clear,burst,point,trail,update,draw,offset};
 }
