@@ -15,10 +15,19 @@
   window.addEventListener("resize",invalidate);document.addEventListener("fullscreenchange",invalidate);
   function paint(arena,id){
    bg.fillStyle=arena.sky;bg.fillRect(0,0,W,H);bg.imageSmoothingEnabled=false;
-   if(backdropState==="ready")bg.drawImage(backdrops,0,Math.max(0,sceneOrder.indexOf(id))*158,320,158,0,0,W,H);
+   if(backdropState==="ready"&&sceneOrder.includes(id))bg.drawImage(backdrops,0,sceneOrder.indexOf(id)*158,320,158,0,0,W,H);
+   else if(!sceneOrder.includes(id)){
+    // Cached pixel-art scenery for additional arenas; no per-frame effects or external assets.
+    const rand=(()=>{let seed=Array.from(id).reduce((n,c)=>n*31+c.charCodeAt(0),17)>>>0;return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}})();
+    for(let i=0;i<100;i++){bg.globalAlpha=.25+rand()*.6;bg.fillStyle=arena.accent;const size=rand()<.1?6:3;bg.fillRect(Math.floor(rand()*W/3)*3,Math.floor(rand()*H*.75/3)*3,size,size)}bg.globalAlpha=1;
+    bg.fillStyle=arena.planet;for(let y=-81;y<=81;y+=3){const x=Math.floor(Math.sqrt(81*81-y*y)/3)*3;bg.fillRect(720-x,95+y,x*2+3,3)}
+    bg.fillStyle=arena.horizon;for(let x=0;x<W;x+=12){const h=36+Math.floor(rand()*9)*9;bg.fillRect(x,FLOOR-h,12,h)}
+    bg.globalAlpha=.35;bg.fillStyle=arena.sky;for(let x=0;x<W;x+=24)bg.fillRect(x,FLOOR-24-Math.floor(rand()*5)*6,18,12);bg.globalAlpha=1;
+   }
    // Decorative landscapes are not solid; only the real collision rocks use these sprites.
    for(const o of arena.rocks){const x=o.x-o.w/2,y=o.y-o.h/2;
-    if(atlasState==="ready")bg.drawImage(atlas,104,40,40,24,x,y,o.w,o.h);
+    if(atlasState==="ready"&&sceneOrder.includes(id))bg.drawImage(atlas,104,40,40,24,x,y,o.w,o.h);
+    else if(!sceneOrder.includes(id)){bg.fillStyle=arena.horizon;bg.fillRect(x,y,o.w,o.h);bg.fillStyle=arena.accent;bg.fillRect(x,y,o.w,3);bg.globalAlpha=.25;for(let i=6;i<o.w-3;i+=12)bg.fillRect(x+i,y+6,3,Math.max(3,o.h-12));bg.globalAlpha=1;}
     else{bg.fillStyle="#786070";bg.fillRect(x,y,o.w,o.h)}
    }
    if(arena.left>0){bg.fillStyle="#050914d9";bg.fillRect(0,0,arena.left,FLOOR);bg.fillRect(arena.right,0,W-arena.right,FLOOR);bg.strokeStyle=arena.accent+"88";bg.setLineDash([5,7]);bg.beginPath();for(const x of [arena.left,arena.right]){bg.moveTo(x,0);bg.lineTo(x,FLOOR)}bg.stroke();bg.setLineDash([]);bg.font="600 10px monospace";bg.fillStyle=arena.accent;bg.textAlign="center";bg.fillText("WRAP ZONE",arena.left/2,FLOOR-16);bg.fillText("WRAP ZONE",(W+arena.right)/2,FLOOR-16)}
