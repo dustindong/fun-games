@@ -1,5 +1,5 @@
 function rocketAudio(button){
- const key="rocket-sound-muted";let musicMuted=false,musicVolume=.55,musicBus=null,musicSource=null,musicTrack="",wantedTrack="",musicFailedTrack="",musicBuffers=new Map();let muted=false,ctx=null,master=null,loop=null,filter=null,volume=null,noise=null,scoreBuffer=null,resuming=false,level=0,frequency=0;
+ const key="rocket-sound-muted";let musicMuted=false,musicVolume=.55,musicBus=null,musicSource=null,musicVoice=null,musicTrack="",wantedTrack="",musicFailedTrack="",musicBuffers=new Map(),musicPending=new Map();let muted=false,ctx=null,master=null,loop=null,filter=null,volume=null,noise=null,scoreBuffer=null,resuming=false,level=0,frequency=0;
  try{muted=localStorage.getItem(key)==="1";musicMuted=localStorage.getItem("rocket-music-muted")==="1";const v=localStorage.getItem("rocket-music-volume");if(v!==null&&Number.isFinite(Number(v)))musicVolume=Math.max(0,Math.min(1,Number(v)))}catch{}
  const Audio=window.AudioContext||window.webkitAudioContext;
  function label(){if(!button)return;button.disabled=!Audio;button.textContent=!Audio?"Sound unavailable":muted?"Sound off":"Sound on";button.setAttribute("aria-pressed",String(!muted&&!!Audio))}
@@ -20,37 +20,103 @@ function rocketAudio(button){
    noise=makeNoise();try{scoreBuffer=makeScore()}catch{}loop=ctx.createBufferSource();loop.buffer=noise;loop.loop=true;
    filter=ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=500;filter.Q.value=.6;
    volume=ctx.createGain();volume.gain.value=0;loop.connect(filter);filter.connect(volume);volume.connect(master);loop.start();
-  }catch{try{ctx?.close()?.catch(()=>{})}catch{}ctx=null;master=null;loop=null;filter=null;volume=null;noise=null;scoreBuffer=null;musicBus=null;musicSource=null;musicTrack="";musicBuffers.clear()}
+  }catch{try{ctx?.close()?.catch(()=>{})}catch{}ctx=null;master=null;loop=null;filter=null;volume=null;noise=null;scoreBuffer=null;musicBus=null;musicSource=null;musicVoice=null;musicTrack="";musicBuffers.clear();musicPending.clear()}
  }
  function unlock(){
   if((muted&&musicMuted)||!Audio)return;
   init();if(ctx?.state==="suspended"&&!resuming){resuming=true;ctx.resume().catch(()=>{}).finally(()=>{resuming=false})}
  }
- // Original, synthesized 8-bit loops. A single cached buffer per scene, no downloads.
- function musicBuffer(track){
-  if(musicBuffers.has(track))return musicBuffers.get(track);
-  const rate=22050,bpm=track==="lobby"?96:track==="urgent"?144:120,beat=60/bpm,len=Math.round(rate*beat*16),b=ctx.createBuffer(1,len,rate),a=b.getChannelData(0);
-  const chords=[[45,52,57,60],[41,48,53,57],[48,55,60,64],[43,50,55,59]];
+ // Original cinematic space score: sustained organ-like harmonics, soft keys,
+ // evolving strings and a restrained pulse. Render off the real-time audio graph.
+ async function renderMusic(track){
+  const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  if(!Offline)throw Error("Offline audio unavailable");
+  const rate=22050,bpm=track==="lobby"?72:track==="urgent"?96:80,beat=60/bpm,bar=4*beat,length=Math.round(rate*bar*8),tail=Math.round(rate*3);
+  const o=new Offline(2,length+tail,rate),mix=o.createGain();mix.gain.value=.72;mix.connect(o.destination);
+  // Quiet stereo reflections; no large impulse-response downloads.
+  const wet=o.createGain();wet.gain.value=.20;
+  const low=o.createBiquadFilter();low.type="lowpass";low.frequency.value=1900;wet.connect(low);
+  for(const [delay,pan,amp] of [[.31,-.72,.58],[.49,.72,.44],[.79,-.36,.29],[1.13,.38,.18],[1.67,0,.10]]){
+   const d=o.createDelay(2),g=o.createGain();d.delayTime.value=delay;g.gain.value=amp;low.connect(d);d.connect(g);
+   if(o.createStereoPanner){const p=o.createStereoPanner();p.pan.value=pan;g.connect(p);p.connect(mix)}else g.connect(mix);
+  }
+  const organ=o.createPeriodicWave(new Float32Array(8),new Float32Array([0,1,.20,.31,.09,.13,.04,.06]));
+  const strings=o.createPeriodicWave(new Float32Array(7),new Float32Array([0,1,.35,.17,.10,.055,.025]));
   const hz=n=>440*2**((n-69)/12);
-  function note(n,start,duration,amp,shape){
-   const from=Math.round(start*rate),count=Math.min(len-from,Math.round(duration*rate)),f=hz(n);
-   for(let j=0;j<count;j++){const t=j/rate,phase=t*f,env=Math.min(1,t/.009)*Math.min(1,(duration-t)/.045);const v=shape==="pulse"?(Math.sin(phase*6.283)>0?1:-1):shape==="tri"?2*Math.abs(2*(phase-Math.floor(phase+.5)))-1:Math.sin(phase*6.283);a[from+j]+=v*env*amp}
+  const chords=[
+   [38,57,62,64,65],[46,57,60,65,69],[43,55,62,65,69],[36,55,60,62,67],
+   [45,57,60,65,72],[43,58,62,65,69],[39,55,62,65,70],[45,55,57,62,64]
+  ];
+  function voice(n,t,d,amp,kind,pan=0,detune=0){
+   const osc=o.createOscillator(),g=o.createGain();osc.frequency.value=hz(n);osc.detune.value=detune;
+   if(kind==="organ")osc.setPeriodicWave(organ);else if(kind==="strings")osc.setPeriodicWave(strings);else osc.type="sine";
+   const attack=kind==="organ"?.32:kind==="strings"?.65:kind==="bass"?.12:.014;
+   const release=kind==="organ"?.75:kind==="strings"?1.1:kind==="bass"?.35:Math.min(.8,d*.45);
+   const stop=t+d+release;
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(amp,t+Math.min(attack,d*.5));
+   if(kind==="keys")g.gain.exponentialRampToValueAtTime(Math.max(.0001,amp*.24),t+d);
+   else g.gain.setValueAtTime(amp*.86,t+d);
+   g.gain.linearRampToValueAtTime(0,stop);
+   osc.connect(g);
+   if(o.createStereoPanner&&pan){const p=o.createStereoPanner();p.pan.value=pan;g.connect(p);p.connect(mix);p.connect(wet)}else{g.connect(mix);g.connect(wet)}
+   osc.start(t);osc.stop(stop+.01);
   }
-  for(let i=0;i<16;i++){
-   const c=chords[Math.floor(i/4)],start=i*beat;
-   note(c[0]-12,start,beat*.72,.095,"tri");
-   for(let j=0;j<4;j++){const n=c[[0,2,1,3][j]]+12;note(n,start+j*beat/4,beat*.20,track==="lobby"?.038:.055,"pulse")}
-   if(track!=="lobby"&&i%2===0)note(c[2],start+beat*.5,beat*.38,.055,"tri");
-   if(track!=="lobby"){const from=Math.round(start*rate);for(let j=0;j<Math.min(len-from,rate*.13);j++){const t=j/rate;a[from+j]+=.13*Math.sin(6.283*(72*t+24*(1-Math.exp(-35*t))))*Math.exp(-35*t)}}
+  const urgent=track==="urgent",lobby=track==="lobby";
+  for(let i=0;i<chords.length;i++){
+   const c=chords[i],t=i*bar, swell=.76+.24*Math.sin(Math.PI*(i+.5)/8);
+   voice(c[0],t,bar*.94,.075*swell,"bass");
+   voice(c[0]+12,t,bar*.90,.037*swell,"organ");
+   for(let j=1;j<c.length;j++){
+    voice(c[j],t,bar*.92,(lobby?.035:.046)*swell,"organ",(j-2.5)*.24);
+    if(!lobby)voice(c[j]+(j===4?12:0),t+.12,bar*.84,(urgent?.029:.019)*swell,"strings",(j-2.5)*-.33,j%2?3:-3);
+   }
+   // A sparse, original melodic figure, with a denser rhythmic layer in the final stretch.
+   const pattern=i%2===0?[1,3,2,4]:[2,4,1,3];
+   for(let j=0;j<4;j++){
+    const offset=[0,1.5,2.5,3.5][j]*beat;
+    voice(c[pattern[j]]+12,t+offset,beat*(j===0?.92:.65),lobby?.038:.047,"keys",j%2?.24:-.24);
+   }
+   if(!lobby)for(let j=0;j<(urgent?8:4);j++){
+    const spacing=urgent?beat/2:beat;
+    voice(c[0]+12,t+j*spacing,spacing*.40,urgent?.033:.019,"keys");
+   }
+   if(urgent)for(let j=0;j<4;j++)voice(c[0]-12,t+j*beat,beat*.38,.035,"bass");
   }
-  musicBuffers.set(track,b);return b;
+  const rendered=await o.startRendering(),buffer=ctx.createBuffer(2,length,rate);
+  for(let ch=0;ch<2;ch++){
+   const raw=rendered.getChannelData(ch),out=buffer.getChannelData(ch);
+   for(let i=0;i<length;i++)out[i]=raw[i]+(i<tail?raw[length+i]:0);
+  }
+  // Wrap the reverberation tail across the loop and leave room for game sounds.
+  let peak=0;for(let ch=0;ch<2;ch++){const a=buffer.getChannelData(ch);for(let i=0;i<a.length;i++)peak=Math.max(peak,Math.abs(a[i]))}
+  const gain=peak>0?Math.min(2,.76/peak):1;
+  for(let ch=0;ch<2;ch++){const a=buffer.getChannelData(ch);for(let i=0;i<a.length;i++)a[i]*=gain}
+  return buffer;
+ }
+ function queueMusic(track){
+  if(musicBuffers.has(track)||musicPending.has(track)||musicFailedTrack===track)return;
+  const context=ctx,promise=renderMusic(track);musicPending.set(track,promise);
+  promise.then(buffer=>{if(ctx===context)musicBuffers.set(track,buffer)},()=>{if(ctx===context&&wantedTrack===track)musicFailedTrack=track}).finally(()=>{if(musicPending.get(track)===promise)musicPending.delete(track)});
+ }
+ function retireMusic(seconds=.65){
+  if(!musicSource)return;
+  const source=musicSource,voice=musicVoice,t=ctx.currentTime;
+  musicSource=null;musicVoice=null;musicTrack="";
+  try{voice.gain.cancelScheduledValues(t);voice.gain.setTargetAtTime(0,t,Math.max(.01,seconds/4));source.stop(t+seconds);source.onended=()=>{source.disconnect();voice.disconnect()}}catch{try{source.disconnect();voice.disconnect()}catch{}}
  }
  function music(track=""){
   if(wantedTrack!==track)musicFailedTrack="";wantedTrack=track;if(!ctx||!musicBus)return;
   const audible=!!track&&!musicMuted&&!document.hidden&&ctx.state==="running";
-  if(audible&&musicFailedTrack!==track&&(!musicSource||musicTrack!==track)){if(musicSource){try{musicSource.stop()}catch{}musicSource.disconnect()}try{musicSource=ctx.createBufferSource();musicSource.buffer=musicBuffer(track);musicSource.loop=true;musicSource.connect(musicBus);musicSource.start();musicTrack=track}catch{try{musicSource?.disconnect()}catch{}musicSource=null;musicTrack="";musicFailedTrack=track}}
-  if(!audible&&musicSource){try{musicSource.stop()}catch{}musicSource.disconnect();musicSource=null;musicTrack=""}
-  const target=audible?musicVolume*.48:0;if(musicBus._target!==target){musicBus._target=target;musicBus.gain.setTargetAtTime(target,ctx.currentTime,.12)}
+  if(audible&&musicTrack!==track&&musicFailedTrack!==track){
+   if(!musicBuffers.has(track))queueMusic(track);
+   else{
+    let source,voice;
+    try{source=ctx.createBufferSource();voice=ctx.createGain();source.buffer=musicBuffers.get(track);source.loop=true;voice.gain.value=0;source.connect(voice);voice.connect(musicBus);source.start();voice.gain.setTargetAtTime(1,ctx.currentTime,.22);retireMusic(.9);musicSource=source;musicVoice=voice;musicTrack=track}
+    catch{try{source?.disconnect();voice?.disconnect()}catch{}musicFailedTrack=track}
+   }
+  }
+  if(!audible)retireMusic(.18);
+  const target=audible?musicVolume*.44:0;if(musicBus._target!==target){musicBus._target=target;musicBus.gain.setTargetAtTime(target,ctx.currentTime,.12)}
  }
  function move(up=false,steer=false){
   const next=muted||document.hidden?0:up?.19:steer?.075:0,hz=up?650:1500;
