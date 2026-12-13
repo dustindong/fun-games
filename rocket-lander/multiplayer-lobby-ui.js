@@ -11,10 +11,10 @@ function multiplayerLobbyUI($,setText,maxPlayers){
   if(previous===signature)return;previous=signature;
   const mode=modes[settings.mode]||modes.classic;
   hide("host-settings",!host);hide("guest-settings",host);hide("player-customization",!local);
-  setText("guest-settings",mode[0]+" · "+settings.minutes+" min · "+arena.name+(settings.powers?" · Abilities enabled":"")+(bots?" · "+bots+" CPU ("+(settings.botDifficulty||"normal")+")":""));
+  setText("guest-settings",mode[0]+" · "+settings.minutes+" min · "+arena.name+(bots?" · "+bots+" CPU ("+(settings.botDifficulty||"normal")+")":""));
   setText("mode-description",mode[1]+(settings.mode==="survival"?"":" Tied leaders enter sudden death."));
   setText("arena-description",arena.description);
-  if(host){select("mode-select",settings.mode);select("duration-select",String(settings.minutes));select("arena-select",settings.arena);const powers=$("powers-select");if(powers)powers.checked=!!settings.powers;select("bot-difficulty",settings.botDifficulty||"normal");const count=$("bot-count");if(count){for(const opt of count.options)opt.disabled=Number(opt.value)>maxPlayers-humans||settings.practice&&Number(opt.value)===0;count.value=String(bots)}}
+  if(host){select("mode-select",settings.mode);select("duration-select",String(settings.minutes));select("arena-select",settings.arena);select("bot-difficulty",settings.botDifficulty||"normal");const count=$("bot-count");if(count){for(const opt of count.options)opt.disabled=Number(opt.value)>maxPlayers-humans||settings.practice&&Number(opt.value)===0;count.value=String(bots)}}
   if(local){
    select("skin-select",RocketCosmetics.skin(local.skin));select("trail-select",RocketCosmetics.trail(local.trailStyle));
   }
