@@ -52,7 +52,6 @@ function rocketAudio(button){
   if(!audible&&musicSource){try{musicSource.stop()}catch{}musicSource.disconnect();musicSource=null;musicTrack=""}
   const target=audible?musicVolume*.48:0;if(musicBus._target!==target){musicBus._target=target;musicBus.gain.setTargetAtTime(target,ctx.currentTime,.12)}
  }
- function ability(){[440,660,990].forEach((f,i)=>tone(f,i*.055,.12))}
  function move(up=false,steer=false){
   const next=muted||document.hidden?0:up?.19:steer?.075:0,hz=up?650:1500;
   if(!ctx||!volume||!filter)return;
@@ -94,5 +93,5 @@ function rocketAudio(button){
  mb?.addEventListener("click",()=>{musicMuted=!musicMuted;musicFailedTrack="";try{localStorage.setItem("rocket-music-muted",musicMuted?"1":"0")}catch{}if(!musicMuted)unlock();musicLabel();music(wantedTrack)});
  slider?.addEventListener("input",()=>{musicVolume=Math.max(0,Math.min(1,Number(slider.value)/100));try{localStorage.setItem("rocket-music-volume",String(musicVolume))}catch{}music(wantedTrack)});
  document.addEventListener("visibilitychange",()=>music(wantedTrack));musicLabel();
- label();return {move,stop,explosion,unlock,score,countdown,victory,music,ability};
+ label();return {move,stop,explosion,unlock,score,countdown,victory,music};
 }
