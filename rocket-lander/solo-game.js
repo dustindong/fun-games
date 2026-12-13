@@ -4,7 +4,7 @@
  const {W,H,FLOOR,STEP,LAND_SPEED,MAX_TILT,WAIT,HALF_H,make,step}=engine(),render=RocketRender.create($("field"),W,H,FLOOR),g=render.ctx;
  const keys=new Set(),pointers=new Map(),map={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle"));
- let skin="classic",trail="default";
+ let skin=RocketCosmetics.DEFAULT_SKIN,trail=RocketCosmetics.DEFAULT_TRAIL;
  try{skin=RocketCosmetics.skin(localStorage.getItem("rocket-solo-skin"));trail=RocketCosmetics.trail(localStorage.getItem("rocket-solo-trail"))}catch{}
  $("skin-select").value=skin;$("trail-select").value=trail;
  function updateCosmetics(){skin=RocketCosmetics.skin($("skin-select").value);trail=RocketCosmetics.trail($("trail-select").value);try{localStorage.setItem("rocket-solo-skin",skin);localStorage.setItem("rocket-solo-trail",trail)}catch{}RocketCosmetics.preview($("rocket-preview"),"#72aae8",skin,trail)}
