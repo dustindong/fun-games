@@ -1,6 +1,6 @@
 function matchRules(){
  const DURATION=180000,COUNTDOWN=3000,MODES=["classic","race","survival","team","chaos"],DURATIONS=[1,3,5,10];
- const settings=(v={})=>({mode:MODES.includes(v.mode)?v.mode:"classic",minutes:DURATIONS.includes(Number(v.minutes))?Number(v.minutes):3});
+ const settings=(v={})=>({mode:MODES.includes(v.mode)?v.mode:"classic",arena:RocketArenas.valid(v.arena),minutes:DURATIONS.includes(Number(v.minutes))?Number(v.minutes):3});
  const make=()=>({phase:"lobby",round:0,startAt:0,endAt:0,settings:settings(),overtime:false,reason:""});
  function start(m,now,count){if(m.phase!=="lobby"||count<2)return false;m.round++;m.phase="countdown";m.startAt=now+COUNTDOWN;m.endAt=m.startAt+m.settings.minutes*60000;m.overtime=false;m.reason="";return true}
  function results(players,mode="classic"){
