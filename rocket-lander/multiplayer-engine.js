@@ -66,13 +66,14 @@ function multiplayerEngine(){
   // Rise above the landing surface before approaching horizontally, then descend slowly.
   const approach=Math.abs(dx)>23,above=y<landingY-22;
   let goalY=approach?landingY-54:landingY,desiredVx=clamp(dx*1.7,-profile.speed,profile.speed);
-  if(!above&&y>landingY-6){goalY=landingY-65;desiredVx=clamp(dx*.6,-35,35)}
+  if(!above&&(approach||y>landingY+8)){goalY=landingY-65;desiredVx=clamp(dx*.6,-35,35)}
   if(!approach&&Math.abs(dx)<12)desiredVx=dx*.8;
   // Brake toward the target; steer away from solid terrain in the immediate flight path.
   for(const o of s.arena.rocks){const ox=((o.x-x+span/2)%span+span)%span-span/2,oy=o.y-y;if(Math.abs(ox)<o.w/2+45&&Math.abs(oy)<o.h/2+52){if(oy<0&&Math.abs(ox)<o.w/2+22){desiredVx=(ox>0?-1:1)*profile.speed;goalY=Math.max(goalY,y-10)}else if(Math.abs(oy)<o.h/2+18){desiredVx=(ox>0?-1:1)*profile.speed;goalY=Math.min(goalY,y-45)}}}
   const desiredVy=clamp((goalY-y)*1.8,-profile.speed,approach?45:25);
   const ax=clamp((desiredVx-vx)*2.3,-170,170),ay=clamp((desiredVy-vy)*2.4,-190,130),gravity=s.gravity*SCALE;
   const angle=clamp(Math.atan2(ax,Math.max(35,gravity-ay)),-profile.tilt,profile.tilt)+Math.sin(s.frame*.031+p.id.length)*profile.noise;
+  if(p.contacts>0&&Math.abs(dx)<36&&Math.abs(a)<.25&&Math.abs(vx)<25&&Math.abs(vy)<25)return {};
   const turn=norm(angle-a)-av*.24,deadband=.065;
   const up=Math.cos(a)>.25&&((gravity-ay)>gravity*.40)&&(vy>desiredVy-12||Math.abs(dx)>20&&Math.abs(a)>.12);
   return {left:turn< -deadband,right:turn>deadband,up};
@@ -80,7 +81,7 @@ function multiplayerEngine(){
  function driveBots(s,difficulty,powers){
   for(const p of s.players.values())if(p.id.startsWith("cpu:")&&!p.dead&&!p.eliminated){
    const profile=botProfiles[difficulty]||botProfiles.normal;
-   if(s.frame%profile.reaction===0||!p.botKeys)p.botKeys=botControl(s,p,difficulty);
+   if(s.frame%profile.reaction===0||!p.botKeys||p.botGoal!==s.target.id){p.botKeys=botControl(s,p,difficulty);p.botGoal=s.target.id}
    input(s,p.id,p.botKeys);
    if(powers&&difficulty!=="easy"&&s.frame>=p.abilityReady&&s.frame%30===0&&p.body){const v=p.body.GetLinearVelocity();if(v.Length()>30&&p.y>s.target.y-35)ability(s,p.id,"brake");else if(v.y>30&&p.y>FLOOR-85)ability(s,p.id,"shield")}
   }
