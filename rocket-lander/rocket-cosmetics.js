@@ -15,12 +15,12 @@ const RocketCosmetics=(()=>{
   fire:{name:"Fire",core:"#fff9ce",mid:"#ffb52d",tip:"#ff4c27"},
   neon:{name:"Neon",core:"#fce2ff",mid:"#ec73ff",tip:"#b861ff"}
  };
- const skinIds=["classic","delta",...Object.keys(retro)],trailIds=Object.keys(trails);
+ const skinIds=["classic","delta",...Object.keys(retro)],trailIds=Object.keys(trails),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
  const skin=id=>skinIds.includes(id)?id:"classic",trail=id=>trailIds.includes(id)?id:"default";
  function particle(id,original,t=0){id=trail(id);return id==="default"?original:id==="rainbow"?["#ff7878","#f5cf5c","#79e5b5","#62d9e7","#c4a4ff"][Math.floor(t/55)%5]:trails[id].mid}
  function preview(canvas,color,skinId,trailId,now=performance.now()){
   if(!canvas||!canvas.isConnected||!canvas.getClientRects().length)return;
-  const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const reduced=!!motion?.matches;
   const key=[color,skinId,trailId].join(":");
   if(canvas.dataset.previewKey===key&&(reduced||now-Number(canvas.dataset.previewAt||0)<80))return;
   canvas.dataset.previewKey=key;canvas.dataset.previewAt=String(now);
