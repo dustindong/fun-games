@@ -1,9 +1,10 @@
 /* Self-contained compact snapshots: no dependency on earlier packets.
-   Fixed field order is versioned by the room protocol. Preserve all values exactly. */
+   Fixed field order is versioned by the room protocol. Quantize only visual/physics pose fields; keep packets independently decodable. */
 const RocketWire=(()=>{
  const playerKeys="id name color skin trailStyle team ready longest eliminated eliminatedAt protected x y a vx vy av score crashes contacts dead respawn up reason".split(" ");
  const stateKeys="frame target event gravity boost spectators settings overtime reason seq round matchPhase remainingMs results".split(" ");
- function pack(m){if(m.t!=="state")return m;return {t:"s",d:stateKeys.map(k=>m[k]),p:m.players.map(p=>playerKeys.map(k=>p[k]))}}
+ const precision={x:100,y:100,a:10000,vx:1000,vy:1000,av:10000,respawn:1000};
+ function pack(m){if(m.t!=="state")return m;return {t:"s",d:stateKeys.map(k=>m[k]),p:m.players.map(p=>playerKeys.map(k=>{const v=p[k],scale=precision[k];return scale&&Number.isFinite(v)?Math.round(v*scale)/scale:v}))}}
  function unpack(m){if(m?.t!=="s")return m;if(!Array.isArray(m.d)||m.d.length!==stateKeys.length||!Array.isArray(m.p)||m.p.length>8||m.p.some(p=>!Array.isArray(p)||p.length!==playerKeys.length))return null;
   const s={t:"state"};stateKeys.forEach((k,i)=>s[k]=m.d[i]);s.players=m.p.map(row=>Object.fromEntries(playerKeys.map((k,i)=>[k,row[i]])));return s}
  return {pack,unpack};
