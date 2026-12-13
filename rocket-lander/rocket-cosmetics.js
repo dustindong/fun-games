@@ -16,7 +16,8 @@ const RocketCosmetics=(()=>{
   neon:{name:"Neon",core:"#fce2ff",mid:"#ec73ff",tip:"#b861ff"}
  };
  const skinIds=["classic","delta",...Object.keys(retro)],trailIds=Object.keys(trails),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
- const skin=id=>skinIds.includes(id)?id:"classic",trail=id=>trailIds.includes(id)?id:"default";
+ const DEFAULT_SKIN="retro",DEFAULT_TRAIL="rainbow";
+ const skin=id=>skinIds.includes(id)?id:DEFAULT_SKIN,trail=id=>trailIds.includes(id)?id:DEFAULT_TRAIL;
  function particle(id,original,t=0){id=trail(id);return id==="default"?trails.default.mid:id==="rainbow"?["#ff7878","#f5cf5c","#79e5b5","#62d9e7","#c4a4ff"][Math.floor(t/55)%5]:trails[id].mid}
  function preview(canvas,color,skinId,trailId,now=performance.now()){
   if(!canvas||!canvas.isConnected||!canvas.getClientRects().length)return;
@@ -32,5 +33,5 @@ const RocketCosmetics=(()=>{
   RocketRender.rocket(g,color,skin(skinId),true,0,trail(trailId),reduced?0:now);
   g.restore();
  }
- return {retro,trails,skinIds,trailIds,skin,trail,particle,preview};
+ return {retro,trails,skinIds,trailIds,DEFAULT_SKIN,DEFAULT_TRAIL,skin,trail,particle,preview};
 })();
