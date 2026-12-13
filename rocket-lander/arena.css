@@ -126,6 +126,9 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 /* Instruments share the arena width and never expand to fit changing values. */
 .stats>.stat{min-width:0;max-width:100%;overflow:hidden;container-type:inline-size}
 .stat>.label{display:block;min-width:0;overflow-wrap:anywhere}
-.stat>.value{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.25;white-space:normal}
-.stat>.value canvas.arcade-number{height:auto;width:auto;max-width:100%;max-height:.86em;object-fit:contain;vertical-align:middle}
-@container (max-width:80px){.stat>.label{font-size:10px;letter-spacing:0}.stat>.value{font-size:14px}}
+.stat>.value{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.25;white-space:normal;font-size:clamp(18px,2vw,26px)}
+.stat>.value canvas.arcade-number{height:1em;width:auto;max-width:100%;object-fit:contain;object-position:left center;vertical-align:middle}
+@container (max-width:80px){.stat>.label{font-size:10px;letter-spacing:0}.stat>.value{font-size:18px}}
+
+/* The glyph sheet is only seven pixels tall; give it an explicit display height. */
+.stats>.stat{padding-block:7px}
