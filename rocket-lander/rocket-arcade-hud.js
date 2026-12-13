@@ -1,21 +1,25 @@
-/* Bitmap numeric displays. Keep the real text for accessibility and controller comparisons. */
+/* Reuse bitmap canvases and accessible text nodes instead of recreating them for every tick. */
 const RocketArcadeHUD=(()=>{
- const selector=".value,.rank .score,.result-row strong";
- function paint(node){
-  if(!node||!node.matches(selector))return;
-  const value=node.textContent;
-  if(node.dataset.arcadeValue===value&&node.querySelector(".arcade-number"))return;
+ const selector=".value,.rank .score,.result-row strong",cache=new WeakMap();
+ function set(node,value){
+  if(!node||!node.matches(selector))return false;
   const match=/^([0-9:.,%#—+\/s°OT-]+)(.*)$/.exec(value);
-  if(!match)return;
-  const canvas=document.createElement("canvas");canvas.className="arcade-number";canvas.setAttribute("aria-hidden","true");
-  if(!RocketRender.drawDigits(canvas,match[1]))return;
-  const actual=document.createElement("span");actual.className="arcade-sr";actual.textContent=match[1];
-  node.replaceChildren(actual,canvas);
-  if(match[2]){const suffix=document.createElement("span");suffix.className="arcade-suffix";suffix.textContent=match[2];node.append(suffix)}
-  node.dataset.arcadeValue=value;
+  if(!match)return false;
+  let entry=cache.get(node);
+  if(entry&&entry.value===value&&entry.canvas.parentNode===node)return true;
+  if(!entry){
+   const canvas=document.createElement("canvas");canvas.className="arcade-number";canvas.setAttribute("aria-hidden","true");
+   const actual=document.createElement("span");actual.className="arcade-sr";
+   const suffix=document.createElement("span");suffix.className="arcade-suffix";
+   entry={canvas,actual,suffix,value:null};
+  }
+  if(!RocketRender.drawDigits(entry.canvas,match[1]))return false;
+  entry.actual.textContent=match[1];entry.suffix.textContent=match[2];entry.suffix.hidden=!match[2];
+  if(entry.canvas.parentNode!==node)node.replaceChildren(entry.actual,entry.canvas,entry.suffix);
+  entry.value=value;cache.set(node,entry);return true;
  }
+ function paint(node){return set(node,node.textContent)}
  function refresh(){document.querySelectorAll(selector).forEach(paint)}
- window.addEventListener("rocket-art-ready",refresh);
- refresh();
- return {paint,refresh};
+ window.addEventListener("rocket-art-ready",refresh);refresh();
+ return {paint,set,refresh};
 })();

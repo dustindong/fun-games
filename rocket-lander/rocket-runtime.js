@@ -2,7 +2,7 @@
 function rocketDOM(){
  const cache=new Map();
  function get(id){if(!cache.has(id))cache.set(id,document.getElementById(id));return cache.get(id)}
- function text(id,value){const node=get(id),next=String(value);if(node.textContent!==next){node.textContent=next;if(typeof RocketArcadeHUD!=="undefined")RocketArcadeHUD.paint(node)}}
+ function text(id,value){const node=get(id),next=String(value);if(node.textContent!==next&&!(typeof RocketArcadeHUD!=="undefined"&&RocketArcadeHUD.set(node,next)))node.textContent=next}
  return {get,text};
 }
 function rocketControls(keys,pointers){

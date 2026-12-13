@@ -63,7 +63,7 @@
  const digitChars="0123456789:.,%#-—+/s°OT";
  function drawDigits(canvas,value){
   if(atlasState!=="ready"||!value||value.length>32||[...value].some(ch=>!digitChars.includes(ch)))return false;
-  canvas.width=value.length*6-1;canvas.height=7;const g=canvas.getContext("2d");if(!g)return false;
+  const width=value.length*6-1;if(canvas.width!==width)canvas.width=width;if(canvas.height!==7)canvas.height=7;const g=canvas.getContext("2d");if(!g)return false;g.clearRect(0,0,width,7);
   g.imageSmoothingEnabled=false;
   [...value].forEach((ch,i)=>g.drawImage(atlas,digitChars.indexOf(ch)*6,176,5,7,i*6,0,5,7));return true;
  }
