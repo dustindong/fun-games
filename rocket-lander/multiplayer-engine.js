@@ -11,14 +11,15 @@ function multiplayerEngine(){
 
  const MAX=8,CONTACT=99,RESPAWN=120,colors=["#72aae8","#f4be36","#f781a4","#79e5b5","#c4a4ff","#ff9b65","#62d9e7","#e7edf4"];
  function goal(s){
-  const x=(175+s.random()*(W/SCALE*10-350))*SCALE/10,y=(50+s.random()*(H/SCALE*10-300))*SCALE/10;
+  const {x,y}=RocketArenas.goal(s.arena,s.random,s.mode==="chaos");
   s.target={x,y:y-1.3*SCALE,w:15*SCALE,id:++s.goalId};s.goalOrigin=x;s.goalFrame=s.frame;
   s.platform=body(s.world,D.b2Body.b2_staticBody,x/SCALE,y/SCALE,box(15,2.6),1,.2);
   for(const p of s.players.values())p.contacts=0;
  }
- function make(random=Math.random,mode="classic"){
-  const world=new D.b2World(new V(0,40),true),s={world,random,mode,gravity:40,boost:1,frame:0,goalId:0,players:new Map(),byBody:new Map(),event:null};
+ function make(random=Math.random,mode="classic",arenaId="classic"){
+  const arena=RocketArenas.get(arenaId),world=new D.b2World(new V(0,arena.gravity),true),s={world,random,mode,arena,arenaId:RocketArenas.valid(arenaId),gravity:arena.gravity,boost:1,frame:0,goalId:0,players:new Map(),byBody:new Map(),event:null};
   s.floor=body(world,D.b2Body.b2_staticBody,W/(2*SCALE),FLOOR/SCALE+1.6,box(W/SCALE,3.2),1,.4);
+  for(const o of arena.rocks)body(world,D.b2Body.b2_staticBody,o.x/SCALE,o.y/SCALE,box(o.w/SCALE,o.h/SCALE),1,.35);
   goal(s);
   const listener=new D.b2ContactListener();
   listener.PostSolve=(contact,impulse)=>{
@@ -43,7 +44,7 @@ function multiplayerEngine(){
  function spawn(s,p){
   let x=W/2,best=-1;
   for(let i=0;i<17;i++){
-   const candidate=40+i*(W-80)/16;let clearance=W;
+   const candidate=s.arena.left+24+i*(s.arena.right-s.arena.left-48)/16;let clearance=W;
    for(const q of s.players.values())if(q!==p&&q.body){const pos=q.body.GetPosition();clearance=Math.min(clearance,Math.hypot(candidate-pos.x*SCALE,FLOOR-7.2-pos.y*SCALE))}
    if(clearance>best){best=clearance;x=candidate}
   }
@@ -59,9 +60,9 @@ function multiplayerEngine(){
  }
  function remove(s,id){const p=s.players.get(id);if(!p)return;if(p.body){s.byBody.delete(p.body);s.world.DestroyBody(p.body)}s.players.delete(id)}
  function input(s,id,k){const p=s.players.get(id);if(!p||!k||typeof k!=="object")return;p.input={left:k.left===true,right:k.right===true,up:k.up===true};p.lastInput=s.frame}
- function applyControls(rocket,k,dt=STEP,boost=1){
+ function applyControls(rocket,k,dt=STEP,boost=1,arena=RocketArenas.get("classic")){
   const position=rocket.GetPosition();
-   if(position.x<0||position.x>W/SCALE)rocket.SetPosition(new V((position.x%(W/SCALE)+W/SCALE)%(W/SCALE),position.y));
+   if(position.x*SCALE<arena.left||position.x*SCALE>=arena.right)rocket.SetPosition(new V(RocketArenas.wrap(position.x*SCALE,arena)/SCALE,position.y));
   const pos=rocket.GetPosition(),angle=rocket.GetAngle(),sin=Math.sin(angle),cos=Math.cos(angle),ms=dt*1000;
   if(k.up)rocket.ApplyImpulse(new V(400*dt*boost*sin,-400*dt*boost*cos),new V(pos.x-2.4*sin,pos.y+2.4*cos));
   const a=(angle%TAU+TAU)%TAU,slow=Math.abs(rocket.GetAngularVelocity())<.1,nearFloor=pos.y*SCALE>FLOOR-20;
@@ -71,16 +72,16 @@ function multiplayerEngine(){
  function step(s){
   s.frame++;
   if(s.mode==="chaos"){
-   s.gravity=40+12*Math.sin(s.frame/240);s.boost=1.22;
+   s.gravity=s.arena.gravity*(1+.3*Math.sin(s.frame/240));s.boost=1.22;
    s.world.SetGravity(new V(0,s.gravity));
-   s.target.x=Math.max(40,Math.min(W-40,s.goalOrigin+75*Math.sin((s.frame-s.goalFrame)/100)));
+   s.target.x=Math.max(s.arena.left+30,Math.min(s.arena.right-30,s.goalOrigin+75*Math.sin((s.frame-s.goalFrame)/100)));
    s.platform.SetPosition(new V(s.target.x/SCALE,s.target.y/SCALE+1.3));
   }
   for(const p of s.players.values()){
    if(p.dead){if(!p.eliminated&&s.frame>=p.respawnAt)spawn(s,p);else continue}
    const rocket=p.body,position=rocket.GetPosition(),v=rocket.GetLinearVelocity(),k=s.frame-p.lastInput<=30?p.input:{},dt=STEP;
    p.preSpeed=v.Length();p.preVx=v.x;p.preVy=v.y;
-   p.thrust=!!k.up;applyControls(rocket,k,dt,s.boost);
+   p.thrust=!!k.up;applyControls(rocket,k,dt,s.boost,s.arena);
 
 
   }
@@ -88,7 +89,7 @@ function multiplayerEngine(){
   let winner=null;
   for(const p of s.players.values()){
    if(p.dead){if(p.body){s.byBody.delete(p.body);s.world.DestroyBody(p.body);p.body=null}continue}
-   const rocket=p.body;limitRocketAltitude(rocket,SCALE,V);const pos=rocket.GetPosition(),v=rocket.GetLinearVelocity();
+   const rocket=p.body;limitRocketAltitude(rocket,SCALE,V);const raw=rocket.GetPosition();if(raw.x*SCALE<s.arena.left||raw.x*SCALE>=s.arena.right)rocket.SetPosition(new V(RocketArenas.wrap(raw.x*SCALE,s.arena)/SCALE,raw.y));const pos=rocket.GetPosition(),v=rocket.GetLinearVelocity();
    p.x=pos.x*SCALE;p.y=pos.y*SCALE;p.a=norm(rocket.GetAngle());p.vx=v.x*SCALE;p.vy=v.y*SCALE;
    let onGoal=false,onFloor=false;
    for(let c=rocket.GetContactList();c;c=c.next){if(!c.contact.IsTouching())continue;if(c.other===s.platform)onGoal=true;if(c.other===s.floor)onFloor=true}
@@ -99,9 +100,10 @@ function multiplayerEngine(){
  }
  function snapshot(s){return {t:"state",frame:s.frame,target:{...s.target},event:s.event?{...s.event}:null,gravity:s.gravity,boost:s.boost,players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,skin:p.skin,team:p.team,ready:p.ready,longest:Math.max(p.longest,p.dead?0:s.frame-p.spawnFrame),eliminated:p.eliminated,eliminatedAt:p.eliminatedAt,protected:s.frame<p.protectedUntil,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,score:p.score,crashes:p.crashes,contacts:p.contacts,dead:!!p.dead,respawn:p.dead?Math.max(0,(p.respawnAt-s.frame)/60):0,up:!!p.thrust,reason:p.reason}))}}
  // Local presentation only: collisions and awards remain host-authoritative.
- function predictor(){
-  const world=new D.b2World(new V(0,40),true);
+ function predictor(arenaId="classic"){
+  const arena=RocketArenas.get(arenaId),world=new D.b2World(new V(0,arena.gravity),true);
   body(world,D.b2Body.b2_staticBody,W/(2*SCALE),FLOOR/SCALE+1.6,box(W/SCALE,3.2),1,.4);
+  for(const o of arena.rocks)body(world,D.b2Body.b2_staticBody,o.x/SCALE,o.y/SCALE,box(o.w/SCALE,o.h/SCALE),1,.35);
   const rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-1.8,rocketShape(),.75,.4);
   let platform=null,goalId=null,boost=1;
   function reset(q,target,gravity=40,power=1){
@@ -110,8 +112,8 @@ function multiplayerEngine(){
    rocket.SetPositionAndAngle(new V(q.x/SCALE,q.y/SCALE),q.a);
    rocket.SetLinearVelocity(new V(q.vx/SCALE,q.vy/SCALE));limitRocketAltitude(rocket,SCALE,V);rocket.SetAngularVelocity(q.av||0);rocket.SetAwake(true);world.ClearForces();
   }
-  function tick(k){applyControls(rocket,k,STEP,boost);world.Step(STEP,10,10);world.ClearForces();limitRocketAltitude(rocket,SCALE,V)}
-  function pose(){const pos=rocket.GetPosition();return {x:(pos.x*SCALE%W+W)%W,y:pos.y*SCALE,a:norm(rocket.GetAngle())}}
+  function tick(k){applyControls(rocket,k,STEP,boost,arena);world.Step(STEP,10,10);world.ClearForces();limitRocketAltitude(rocket,SCALE,V)}
+  function pose(){const pos=rocket.GetPosition();return {x:RocketArenas.wrap(pos.x*SCALE,arena),y:pos.y*SCALE,a:norm(rocket.GetAngle())}}
   return {reset,tick,pose};
  }
  return {W,H,FLOOR,STEP,CONTACT,MAX,colors,make,add,remove,input,step,snapshot,predictor};
