@@ -8,15 +8,17 @@
  try{skin=RocketCosmetics.skin(localStorage.getItem("rocket-solo-skin"));trail=RocketCosmetics.trail(localStorage.getItem("rocket-solo-trail"))}catch{}
  $("skin-select").value=skin;$("trail-select").value=trail;
  function updateCosmetics(){skin=RocketCosmetics.skin($("skin-select").value);trail=RocketCosmetics.trail($("trail-select").value);try{localStorage.setItem("rocket-solo-skin",skin);localStorage.setItem("rocket-solo-trail",trail)}catch{}RocketCosmetics.preview($("rocket-preview"),skin,trail)}
- let arenaId="classic",s=make(),mode="play",best=0,last=0,acc=0,particles=[],lastHud=-Infinity,hudScore=-1,hudMode="";
+ let arenaId="classic",s=make(),mode="play",best=0,particles=[],lastHud=-Infinity,hudScore=-1,hudMode="";
+ const clock=rocketFrameClock(STEP);let before={x:s.x,y:s.y,a:s.a};
+ function resetClock(){clock.reset();before={x:s.x,y:s.y,a:s.a}}
  function bestKey(){return "rocket-platform-count-best-v1"+(arenaId==="classic"?"":"-"+arenaId)}
  function readBest(){best=0;try{best=Number(localStorage.getItem(bestKey()))||0}catch{}}
  readBest();
  function show(title,copy,button){$("overlay").hidden=false;$("headline").textContent=title;$("message").textContent=copy;$("action").textContent=button}
  function hide(){$("overlay").hidden=true}
  function clear(){audio.stop();keys.clear();pointers.clear();document.querySelectorAll("[data-key]").forEach(b=>b.classList.remove("held"))}
- function start(){clear();arenaId=RocketArenas.valid($("arena-select").value);readBest();s=make(Math.random,arenaId);$("arena-description").textContent=s.arena.description;particles=[];mode="play";acc=0;hide();$("field").focus();hud()}
- function pause(){if(mode==="play"){mode="paused";clear();show("Paused","Ready when you are.","Resume")}else if(mode==="paused"){mode="play";hide();acc=0;$("field").focus()}}
+ function start(){clear();arenaId=RocketArenas.valid($("arena-select").value);readBest();s=make(Math.random,arenaId);$("arena-description").textContent=s.arena.description;particles=[];mode="play";resetClock();hide();$("field").focus();hud()}
+ function pause(){if(mode==="play"){mode="paused";resetClock();clear();show("Paused","Ready when you are.","Resume")}else if(mode==="paused"){mode="play";hide();resetClock();$("field").focus()}}
  function action(){if(mode==="paused")pause();else start()}
  function save(){if(s.score>best){best=s.score;try{localStorage.setItem(bestKey(),String(best))}catch{}}}
  function hud(){
@@ -40,14 +42,15 @@
  function platform(p,used){
  if(!p)return;const left=used?Math.max(0,p.expires-s.t):WAIT;RocketRender.platform(g,p,used?"#f4be36":"#79e5b5",used?1-left/WAIT:0);
  }
- function draw(){
+ function draw(alpha=1){
  if(!render.prepare(arenaId))return;
  if(s.old)platform(s.old,true);else platform(s.target,false);
  for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.fillRect(Math.round(p.x-p.r*.5),Math.round(p.y-p.r*.5),Math.max(1,Math.round(p.r)),Math.max(1,Math.round(p.r)))}g.globalAlpha=1;
- if(mode!=="crashed"&&s.y<0){rocketAltitude(g,W,[{x:s.x,y:s.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){for(const dx of [-(s.arena.right-s.arena.left),0,s.arena.right-s.arena.left].filter(dx=>dx===0||s.x+dx>=s.arena.left-12&&s.x+dx<=s.arena.right+12)){g.save();g.translate(s.x+dx,s.y);g.rotate(s.a);
+ const pose=mode==="play"?rocketRenderPose(before,s,alpha,s.arena):s;
+ if(mode!=="crashed"&&pose.y<0){rocketAltitude(g,W,[{x:pose.x,y:pose.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){const span=s.arena.right-s.arena.left;for(const dx of pose.x<s.arena.left+18?[0,span]:pose.x>s.arena.right-18?[0,-span]:[0]){g.save();g.translate(pose.x+dx,pose.y);g.rotate(pose.a);
  RocketRender.rocket(g,skin,mode==="play"&&s.thrust,mode==="play"?(s.right?-1:s.left?1:0):0,trail);g.restore()}}
  }
- function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;acc+=dt;while(acc>=STEP){update(STEP);acc-=STEP}draw();if(t-lastHud>=50||hudScore!==s.score||hudMode!==mode){hud();lastHud=t;hudScore=s.score;hudMode=mode}if($("cosmetic-panel").open)RocketCosmetics.preview($("rocket-preview"),skin,trail,t);audio.move(mode==="play"&&s.thrust,mode==="play"&&(s.left||s.right));requestAnimationFrame(frame)}
+ function frame(t){const alpha=clock.tick(t,dt=>{before={x:s.x,y:s.y,a:s.a};update(dt)});draw(alpha);if(t-lastHud>=50||hudScore!==s.score||hudMode!==mode){hud();lastHud=t;hudScore=s.score;hudMode=mode}if($("cosmetic-panel").open)RocketCosmetics.preview($("rocket-preview"),skin,trail,t);audio.move(mode==="play"&&s.thrust,mode==="play"&&(s.left||s.right));requestAnimationFrame(frame)}
  addEventListener("keydown",e=>{if(e.altKey||e.ctrlKey||e.metaKey||["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName))return;if(mode==="crashed"&&e.key.toLowerCase()==="r"&&!e.repeat){e.preventDefault();start();return}if(!Object.hasOwn(map,e.key))return;e.preventDefault();if(mode==="play")keys.add(map[e.key])});
  addEventListener("keyup",e=>{if(Object.hasOwn(map,e.key))keys.delete(map[e.key])});
  addEventListener("blur",()=>{clear();if(mode==="play"&&s.rest!=="floor")pause()});document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode==="play"&&s.rest!=="floor")pause()});

@@ -13,7 +13,7 @@
  function broadcast(m){for(const c of connections.values())if(c.joined&&(c.dataChannel?.bufferedAmount||0)<4096)send(c,m)}
  function controls(){return rocketControls(keys,pointers)}
  function playing(){return state?.matchPhase==="playing"&&(state.overtime||remainingNow()>0)}
- let playersById=new Map(),previousById=new Map(),capturingPlayer=null;
+ let playersById=new Map(),previousById=new Map(),capturingPlayer=null,hostBefore=new Map(),predBefore=null;
  function localPlayer(){return playersById.get(myId)}
  function sendInput(){
   if(phase!=="game"||!playing()||!localPlayer()||localPlayer().eliminated)return;const k=controls(),now=performance.now();lastSend=now;
@@ -27,24 +27,25 @@
  function angleDiff(a,b){return Math.atan2(Math.sin(a-b),Math.cos(a-b))}
  function wrapDiff(a,b){const arena=RocketArenas.get(state?.settings?.arena),w=arena.right-arena.left;return ((a-b+w/2)%w+w)%w-w/2}
  function reconcile(q,old,target,now){
-  if(q.dead){prediction=null;predAcc=0;return}
+  if(q.dead){prediction=null;predBefore=null;predAcc=0;return}
   const before=prediction&&old&&!old.dead?prediction.pose():null;
   if(!prediction){prediction=E.predictor(state.settings.arena);predAcc=0}
   prediction.reset(q,target,state.gravity,state.boost);
   const replay=Math.min(180,Math.max(0,rtt??0)),steps=Math.round(replay/(E.STEP*1000));
   for(let i=0;i<steps;i++)prediction.tick(inputAt(now-(steps-i)*E.STEP*1000));
-  const after=prediction.pose(),dx=before?wrapDiff(before.x+correction.x,after.x):0,dy=before?before.y+correction.y-after.y:0,da=before?angleDiff(before.a+correction.a,after.a):0;
+  const after=prediction.pose();predBefore=after;
+  const dx=before?wrapDiff(before.x+correction.x,after.x):0,dy=before?before.y+correction.y-after.y:0,da=before?angleDiff(before.a+correction.a,after.a):0;
   correction=Math.hypot(dx,dy)>30||Math.abs(da)>.8?{x:0,y:0,a:0}:{x:dx,y:dy,a:da};
  }
  function predict(dt){
   if(!prediction)return;predAcc+=dt;const k=controls();
-  while(predAcc>=E.STEP){prediction.tick(k);predAcc-=E.STEP}
+  while(predAcc+1e-9>=E.STEP){predBefore=prediction.pose();prediction.tick(k);predAcc=Math.max(0,predAcc-E.STEP)}
   const decay=Math.exp(-dt*18);correction.x*=decay;correction.y*=decay;correction.a*=decay;
  }
  function clearInput(){audio.stop();keys.clear();pointers.clear();for(const b of document.querySelectorAll("[data-key]"))b.classList.remove("held");sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();acc=0;rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
-  session++;clearTimeout(pending);clearInput();
+  session++;clearTimeout(pending);clearInput();hostBefore.clear();predBefore=null;
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";acc=0;prediction=null;predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();
@@ -59,7 +60,7 @@
   playersById=new Map();capturingPlayer=null;
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
   state=m;receivedAt=performance.now();
-  if(changed){clearInput();prediction=null;predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
+  if(changed){clearInput();prediction=null;predBefore=null;hostBefore.clear();predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
   if(!host&&q&&m.matchPhase==="playing"){try{reconcile(q,previousById.get(myId),m.target,receivedAt)}catch(e){prediction=null;console.warn("Local prediction unavailable",e)}}
   if(phase==="connecting")enter()
  }
@@ -68,6 +69,7 @@
  }
  function publish(){if(!world)return;const m=makeSnapshot();accept(m);broadcast(m)}
  function resetWorld(){
+  hostBefore.clear();predBefore=null;
   const roster=[...world.players.values()];
   world=E.make(Math.random,match.settings.mode,match.settings.arena);for(let i=0;i<roster.length;i++){const p=roster[i];E.add(world,p.id,p.name,p.color,p.skin,i%2,p.trailStyle);world.players.get(p.id).ready=p.id===myId;}
   finalResults=[];acc=0;lastTick=performance.now();clearInput();
@@ -86,8 +88,9 @@
   if(match.phase!=="playing")return;
   E.input(world,myId,controls());
   if(before==="playing")acc+=dt;
-  while(acc>=E.STEP&&match.phase==="playing"){
-   E.step(world);acc-=E.STEP;
+  while(acc+1e-9>=E.STEP&&match.phase==="playing"){
+   hostBefore.clear();for(const p of world.players.values())if(!p.dead)hostBefore.set(p.id,{x:p.x,y:p.y,a:p.a});
+   E.step(world);acc=Math.max(0,acc-E.STEP);
    if(match.settings.mode==="race"||match.settings.mode==="survival"||match.overtime){M.advance(match,now,[...world.players.values()]);if(match.phase==="finished")finishMatch()}
   }
  }
@@ -216,30 +219,31 @@
   if(!host)setText("connection",performance.now()-receivedAt>1500?"Waiting for host updates…":rtt===null?"Measuring connection…":Math.round(rtt)+" ms ping");
  }
  const render=RocketRender.create($("field"),E.W,E.H,E.FLOOR);
- function draw(){
+ function draw(now){
   if(!state)return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
   const arena=RocketArenas.get(state.settings.arena),span=arena.right-arena.left;
   if(!render.prepare(state.settings.arena))return;
   const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/E.CONTACT;
   g.save();g.translate(fx.offset(),fx.offset());
   RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
-  const mix=host?1:Math.min(1,(performance.now()-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000))));
+  const mix=host?Math.min(1,acc/E.STEP):Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
   const altitude=[],input=controls(),active=playing();
   for(const q of state.players){
-   if(q.dead)continue;const prior=previousById.get(q.id),old=prior&&!prior.dead?prior:undefined;
-   const lerp=old&&Math.abs(old.x-q.x)<span/2&&Math.hypot(old.x-q.x,old.y-q.y)<150;
-   let px=lerp?old.x+(q.x-old.x)*mix:q.x,py=lerp?old.y+(q.y-old.y)*mix:q.y,angle=lerp?old.a+angleDiff(q.a,old.a)*mix:q.a;
+   if(q.dead)continue;const prior=host?hostBefore.get(q.id):previousById.get(q.id),old=prior&&!prior.dead?prior:undefined;
+   const lerp=old&&Math.hypot(wrapDiff(q.x,old.x),q.y-old.y)<150;
+   const pose=lerp?rocketRenderPose(old,q,mix,arena):q;
+   let px=pose.x,py=pose.y,angle=pose.a;
    const own=!host&&q.id===myId&&prediction;
-   if(own){const p=prediction.pose();px=RocketArenas.wrap(p.x+correction.x,arena);py=p.y+correction.y;angle=p.a+correction.a}
+   if(own){const current=prediction.pose(),p=predBefore?rocketRenderPose(predBefore,current,predAcc/E.STEP,arena):current;px=RocketArenas.wrap(p.x+correction.x,arena);py=p.y+correction.y;angle=p.a+correction.a}
    py=Math.max(-ROCKET_MAX_ALTITUDE,py);
    if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,name:q.name+(q.id===myId?" (you)":""),own:q.id===myId});continue}
-   if((own?input.up:q.up)&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,performance.now(),q.trailStyle);
+   if((own?input.up:q.up)&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,now,q.trailStyle);
    if(q.protected&&active){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,14.25,0,Math.PI*2);g.stroke();g.globalAlpha=1}
-   for(const dx of px<arena.left+18?[0,span]:px>arena.right-18?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.skin,own?input.up:q.up,0,q.trailStyle);g.restore()}
+   for(const dx of px<arena.left+18?[0,span]:px>arena.right-18?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.skin,own?input.up:q.up,0,q.trailStyle,now);g.restore()}
    g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-16));
   }
   fx.draw(g);g.restore();rocketAltitude(g,W,altitude);
-  if(active&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=motion?.matches?.45:.3+.2*Math.sin(performance.now()/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
+  if(active&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=motion?.matches?.45:.3+.2*Math.sin(now/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
  }
  function frame(now){
   const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
@@ -254,7 +258,7 @@
    }
    else{if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}if(playing()&&now-receivedAt<500)predict(dt)}
    const local=localPlayer(),active=playing()&&local&&!local.dead,k=controls();audio.move(!!active&&k.up,!!active&&(k.left||k.right));
-   fx.update(dt);draw();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}
+   fx.update(dt);draw(now);if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}
   }else audio.stop();requestAnimationFrame(frame)
  }
  $("lobby-settings").addEventListener("focusout",()=>lobbyUI.invalidate());

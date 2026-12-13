@@ -114,3 +114,8 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 .cosmetic-picker{grid-template-columns:minmax(0,1fr) minmax(110px,155px)}
 .rocket-preview figcaption{font-size:10px;line-height:1.4;letter-spacing:0;overflow-wrap:anywhere;padding:5px}
 @media(max-width:420px){.cosmetic-picker{grid-template-columns:minmax(0,1fr) 105px}.rocket-preview figcaption{font-size:9px}}
+
+/* Static artwork is composited behind the transparent moving-object layer. */
+.stage>.arena-backdrop{position:absolute;inset:0 auto auto 0;width:100%;height:auto;aspect-ratio:960/472;pointer-events:none;z-index:0}
+.stage>#field{position:relative;z-index:1;background:transparent}
+.stage>.overlay{z-index:2}
