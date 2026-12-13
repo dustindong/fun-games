@@ -51,7 +51,7 @@
  function accept(m){
   if(!m||m.t!=="state"||!Array.isArray(m.players)||!m.target||!Number.isFinite(m.frame))return;const q=m.players.find(p=>p.id===myId);if((!q&&!m.spectators?.some(p=>p.id===myId))||!Number.isFinite(m.seq)||state&&m.seq<=state.seq)return;
   const changed=!state||state.matchPhase!==m.matchPhase||state.round!==m.round;
-  if(!changed&&m.matchPhase==="playing"&&m.settings?.powers&&(m.settings.abilityReady?.[myId]||0)>(state.settings?.abilityReady?.[myId]||0))audio.ability();
+  if(!changed&&m.matchPhase==="playing"&&m.settings?.powers){const a=m.settings.abilityReady?.[myId]||0,b=state.settings?.abilityReady?.[myId]||0;if(a>b||a<b&&a<=m.frame)audio.ability()}
   if(!host&&migrationCheckpoint&&(migrationCheckpoint.packet.match.round!==m.round||migrationCheckpoint.packet.match.phase!==m.matchPhase))migrationCheckpoint=null;
   if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=playersById.get(p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId)own=true;else other=true}if(p.score>old.score){fx.point(p,p.score-old.score);if(p.id===myId){audio.score();scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;}}}if(own||other)audio.explosion(own?1:.5)}
   if(!changed&&m.matchPhase==="playing"&&state.target.id!==m.target.id){perf.capture();fade.start(state.target)}
@@ -68,7 +68,7 @@
   if(phase==="connecting"){saveResume();enter()}
  }
  function makeSnapshot(now=performance.now()){
-  return {...E.snapshot(world),spectators:[...connections.values(),...Array.from(reserved.values(),r=>r.c)].filter(c=>c.spectator).map(c=>({id:c.peer,name:c.name})),settings:{...match.settings,locked:roomPolicy.locked,spectatorsAllowed:roomPolicy.spectators,...(match.settings.powers?{abilityReady:Object.fromEntries([...world.players.values()].map(p=>[p.id,p.abilityReady||0]))}:{})},overtime:match.overtime,reason:match.reason,seq:++sequence,round:match.round,matchPhase:match.phase,remainingMs:M.remaining(match,now),results:match.phase==="finished"?finalResults:[]};
+  return {...E.snapshot(world),spectators:[...connections.values(),...Array.from(reserved.values(),r=>r.c)].filter(c=>c.spectator).map(c=>({id:c.peer,name:c.name})),settings:{...match.settings,locked:roomPolicy.locked,spectatorsAllowed:roomPolicy.spectators,...(match.settings.powers?{abilityReady:Object.fromEntries([...world.players.values()].map(p=>[p.id,p.abilityReady||0])),powerOrb:world.powerOrb}:{})},overtime:match.overtime,reason:match.reason,seq:++sequence,round:match.round,matchPhase:match.phase,remainingMs:M.remaining(match,now),results:match.phase==="finished"?finalResults:[]};
  }
  // Keep a bounded, independent recovery checkpoint on each capable guest.
  function distributeCheckpoint(now=performance.now(),force=false){
@@ -137,7 +137,7 @@
   for(const c of connections.values())if(!c.spectator&&performance.now()-(c.lastInputAt||0)>INPUT_TIMEOUT&&!c.inputExpired){E.input(world,c.peer,{});c.inputExpired=true}
   hostClock.advance(before==="playing"?dt:0,()=>{
    hostBefore.clear();for(const p of world.players.values())if(!p.dead)hostBefore.set(p.id,{x:p.x,y:p.y,a:p.a});
-   E.step(world);
+   E.step(world,match.settings.powers);
    if(match.settings.mode==="race"||match.settings.mode==="survival"||match.overtime){M.advance(match,now,[...world.players.values()]);if(match.phase==="finished")finishMatch()}
   },()=>match.phase==="playing");
  }
@@ -345,6 +345,7 @@
   const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/captureFrames();
   g.save();g.translate(fx.offset(),fx.offset());
   fade.draw(g);RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
+  const orb=state.settings?.powerOrb;if(state.settings?.powers&&orb&&Number.isFinite(orb.x)&&Number.isFinite(orb.y)){g.save();g.translate(orb.x,orb.y);g.fillStyle="#132b3a";g.strokeStyle="#9fffe0";g.lineWidth=2;g.beginPath();g.arc(0,0,13,0,Math.PI*2);g.fill();g.stroke();g.fillStyle="#9fffe0";g.beginPath();g.moveTo(2,-9);g.lineTo(-6,2);g.lineTo(0,2);g.lineTo(-2,9);g.lineTo(7,-3);g.lineTo(1,-3);g.closePath();g.fill();g.restore()}
   const mix=state.matchPhase==="lobby"?1:host?hostClock.alpha:Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
   const altitude=[],input=controls(),active=playing(),buffered=!host&&active?remote.sample(now):null;
   for(const q of state.players){
@@ -367,7 +368,7 @@
  function frame(now){
   perf.begin(now);let t=perf.mark();
   const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
-  audio.music(phase!=="game"?"lobby":state?.matchPhase==="finished"?"":state?.matchPhase==="playing"?(state.overtime||remainingNow()<=30000?"urgent":"match"):"lobby");
+  audio.music(phase!=="game"?"":state?.matchPhase==="finished"?"":state?.matchPhase==="playing"?(state.overtime||remainingNow()<=30000?"urgent":"match"):"lobby");
   if(phase==="game"){
    if(host&&peer?.disconnected){if(!signalLostAt)signalLostAt=now;if(now-signalLostAt>15000){leave("Room signaling was lost. This host can no longer continue.");requestAnimationFrame(frame);return}}else signalLostAt=0;
    if(peer?.disconnected&&!peer.destroyed&&now-signalRetry>5000){signalRetry=now;try{peer.reconnect()}catch{}}
@@ -388,7 +389,7 @@
   }else audio.stop();perf.finish(now,rtt,!host&&perf.enabled&&state?.matchPhase==="playing"?()=>arrival.summary(now):null);requestAnimationFrame(frame)
  }
  $("lobby-settings").addEventListener("focusout",()=>lobbyUI.invalidate());
- $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("powers-select")?.addEventListener("change",changeSettings);for(const b of document.querySelectorAll("[data-ability]"))b.addEventListener("click",()=>useAbility(b.dataset.ability));$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("skin-select").addEventListener("change",()=>changeCosmetic("skin","skin-select"));$("trail-select").addEventListener("change",()=>changeCosmetic("trail","trail-select"));
+ $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("powers-select")?.addEventListener("change",changeSettings);for(const b of document.querySelectorAll("[data-ability]"))b.addEventListener("click",()=>{useAbility(b.dataset.ability);$("field").focus({preventScroll:true})});$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("skin-select").addEventListener("change",()=>changeCosmetic("skin","skin-select"));$("trail-select").addEventListener("change",()=>changeCosmetic("trail","trail-select"));
  $("start-match").addEventListener("click",startMatch);$("rematch").addEventListener("click",returnLobby);
  $("room-lock")?.addEventListener("change",e=>{if(host&&world){roomPolicy.locked=e.target.checked;publish()}});$("room-spectators")?.addEventListener("change",e=>{if(host&&world){roomPolicy.spectators=e.target.checked;publish()}});$("cancel-match")?.addEventListener("click",cancelMatch);
  $("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>{if(host){for(const c of connections.values())send(c,{t:"room-closed"});leave("You ended the room.")}else{send(hostConn,{t:"leave"});leave("You left the room.")}});
