@@ -5,7 +5,7 @@
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
  const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),remote=rocketRemoteBuffer(E.STEP),{send,broadcast}=rocketPeerTransport(connections,perf);
  let sceneKey="",lobbySceneKey="";
- const INPUT_TIMEOUT=750,RECONNECT_MS=20000;let staleInput=false,signalRetry=0,retryAt=0,retryUntil=0,resumeKey="",guestConnect=null;const reserved=new Map(),expired=new Set();let migrationCheckpoint=null,lastCheckpointAt=0;
+ const INPUT_TIMEOUT=750,RECONNECT_MS=20000;let staleInput=false,signalRetry=0,retryAt=0,retryUntil=0,resumeKey="",guestConnect=null;const reserved=new Map(),expired=new Set();let migrationCheckpoint=null,lastCheckpointAt=0,migrationNominee=null,nomineeAckAt=0;
  let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",rtt=null,lastPing=0,match=M.make(),finalResults=[],sequence=0,matchSignature="",rankKey="",rankedCache=[];
  const resumeStorage="rocket-lander-resume-v1";
  function readResume(){try{return JSON.parse(sessionStorage.getItem(resumeStorage)||"null")}catch{return null}}
@@ -31,7 +31,7 @@
  function clearInput(){audio.stop();keys.clear();pointers.clear();for(const b of document.querySelectorAll("[data-key]"))b.classList.remove("held");sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
-  clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();migrationCheckpoint=null;lastCheckpointAt=0;clearInput();hostBefore.clear();client.reset();
+  clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
@@ -64,12 +64,16 @@
   lastCheckpointAt=now;
   const recipients=[...connections.values()].filter(c=>c.joined&&c.open&&c.migration&&!c.spectator&&(c.dataChannel?.bufferedAmount||0)<4096);
   if(!recipients.length)return;
-  const packet={t:"migration-checkpoint",version:1,room,seq:sequence,physics:E.checkpoint(world),match:{phase:match.phase,round:match.round,settings:{...match.settings},remainingMs:M.remaining(match,now),overtime:match.overtime,reason:match.reason,results:finalResults},roster:[...connections.values()].filter(c=>c.joined&&c.migration&&!c.spectator).map(c=>c.peer).sort()};
+  const eligible=recipients.map(c=>c.peer).sort();
+  const nominee=eligible[0]||null;if(nominee!==migrationNominee){migrationNominee=nominee;nomineeAckAt=0}
+  const packet={t:"migration-checkpoint",version:1,room,seq:sequence,nominee,physics:E.checkpoint(world),match:{phase:match.phase,round:match.round,settings:{...match.settings},remainingMs:M.remaining(match,now),overtime:match.overtime,reason:match.reason,results:finalResults},roster:[...connections.values()].filter(c=>c.joined&&c.migration&&!c.spectator).map(c=>c.peer).sort()};
   for(const c of recipients)send(c,packet);
  }
  function receiveCheckpoint(m){
   if(m.version!==1||m.room!==room||!Number.isSafeInteger(m.seq)||m.seq<0||migrationCheckpoint&&m.seq<=migrationCheckpoint.packet.seq||!m.physics||!Array.isArray(m.physics.players)||m.physics.players.length>E.MAX||!m.physics.players.some(p=>p.id===myId)||!m.match||!["lobby","countdown","playing","finished"].includes(m.match.phase)||!Number.isFinite(m.match.remainingMs)||!Array.isArray(m.roster)||m.roster.length>E.MAX||!m.roster.includes(myId))return;
+  if(typeof m.nominee!=="string"||!m.roster.includes(m.nominee))return;
   migrationCheckpoint={packet:m,receivedAt:performance.now()};
+  if(m.nominee===myId)send(hostConn,{t:"migration-ack",seq:m.seq});
  }
  function publish(){if(!world)return;const m=makeSnapshot();accept(m);broadcast(m);distributeCheckpoint(performance.now(),true)}
  function resetWorld(){
@@ -176,7 +180,7 @@
      if(!c.spectator&&!E.add(world,c.peer,n)){send(c,{t:"error",message:"Unable to join."});setTimeout(()=>c.close(),500);return}
      c.resume=typeof m.resume==="string"&&/^[a-f0-9]{32}$/.test(m.resume)?m.resume:"";}
      c.migration=m.migration===1;c.wireEncoder=m.wire===8?RocketWire.safeEncoder():m.wire===6?RocketWire.binaryEncoder():m.wire===5?RocketWire.streamEncoder():null;c.joined=true;c.lastInputAt=performance.now();c.inputExpired=false;clearTimeout(timer);connections.set(c.peer,c);publish();
-    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="input"&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name)){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
+    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="input"&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name)){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
    });
    function disconnected(){clearTimeout(timer);if(session!==token||connections.get(c.peer)!==c)return;connections.delete(c.peer);if(world){E.input(world,c.peer,{});if(c.resume){reserved.set(c.peer,{c,until:performance.now()+RECONNECT_MS});}else E.remove(world,c.peer);publish()}}
    c.on("close",disconnected);c.on("error",disconnected);
@@ -226,7 +230,7 @@
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
   setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":"Compete for the landing platform!");
   rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();
-  if(!host){const age=performance.now()-receivedAt;setText("connection",retryUntil?"Reconnecting to host… "+Math.max(0,Math.ceil((retryUntil-performance.now())/1000))+"s":age>1500?"Connection interrupted · waiting for host":age>500?"Connection unstable · controls paused":rtt===null?"Measuring connection…":(rtt<100?"Good":rtt<200?"Fair":"Poor")+" connection · "+Math.round(rtt)+" ms ping")}
+  if(host){setText("connection",migrationNominee&&performance.now()-nomineeAckAt<3000&&nomineeAckAt>0?"Backup host ready":migrationNominee?"Preparing backup host…":"")}else{const age=performance.now()-receivedAt;setText("connection",retryUntil?"Reconnecting to host… "+Math.max(0,Math.ceil((retryUntil-performance.now())/1000))+"s":age>1500?"Connection interrupted · waiting for host":age>500?"Connection unstable · controls paused":rtt===null?"Measuring connection…":(rtt<100?"Good":rtt<200?"Fair":"Poor")+" connection · "+Math.round(rtt)+" ms ping")}
  }
  const render=RocketRender.create($("field"),E.W,E.H,E.FLOOR);
  function draw(now){
