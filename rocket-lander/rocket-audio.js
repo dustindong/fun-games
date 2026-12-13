@@ -82,7 +82,7 @@ function rocketAudio(button){
    }
    if(urgent)for(let j=0;j<4;j++)voice(c[0]-12,t+j*beat,beat*.38,.035,"bass");
   }
-  const rendered=await o.startRendering(),buffer=ctx.createBuffer(2,length,rate);
+  const rendered=await o.startRendering(),buffer=o.createBuffer(2,length,rate);
   for(let ch=0;ch<2;ch++){
    const raw=rendered.getChannelData(ch),out=buffer.getChannelData(ch);
    for(let i=0;i<length;i++)out[i]=raw[i]+(i<tail?raw[length+i]:0);
@@ -96,7 +96,7 @@ function rocketAudio(button){
  function queueMusic(track){
   if(musicBuffers.has(track)||musicPending.has(track)||musicFailedTrack===track)return;
   const context=ctx,promise=renderMusic(track);musicPending.set(track,promise);
-  promise.then(buffer=>{if(ctx===context)musicBuffers.set(track,buffer)},()=>{if(ctx===context&&wantedTrack===track)musicFailedTrack=track}).finally(()=>{if(musicPending.get(track)===promise)musicPending.delete(track)});
+  promise.then(buffer=>{if(ctx===context){musicBuffers.set(track,buffer);if(!musicMuted&&!document.hidden&&wantedTrack){if(track==="lobby")queueMusic("match");else if(track==="match")queueMusic("urgent")}}},()=>{if(ctx===context&&wantedTrack===track)musicFailedTrack=track}).finally(()=>{if(musicPending.get(track)===promise)musicPending.delete(track)});
  }
  function retireMusic(seconds=.65){
   if(!musicSource)return;
