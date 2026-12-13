@@ -29,7 +29,7 @@
   }
  }
  function wrapDiff(a,b){const arena=RocketArenas.get(state?.settings?.arena),w=arena.right-arena.left;return ((a-b+w/2)%w+w)%w-w/2}
- function clearInput(){audio.stop();keys.clear();pointers.clear();for(const b of document.querySelectorAll("[data-key]"))b.classList.remove("held");sendInput()}
+ function clearInput(){audio.stop();keys.clear();const captured=[...pointers.keys()];pointers.clear();for(const b of document.querySelectorAll("[data-key]")){b.classList.remove("held");for(const id of captured)try{if(b.hasPointerCapture(id))b.releasePointerCapture(id)}catch{}}sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
   clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
@@ -259,7 +259,9 @@
   const banner=$("recovery-banner");if(banner){banner.hidden=!!title||now>=recoveryBannerUntil;setText("recovery-banner",host?"Room recovered · You are the host":"Room recovered · Connected to the new host")}
   const matchOverlay=$("match-overlay");if(title&&matchOverlay)matchOverlay.hidden=true;
  }
+ function syncFlightControls(){const active=phase==="game"&&playing()&&!!localPlayer()&&!localPlayer().dead&&!localPlayer().eliminated;$("game").classList.toggle("flight-active",!!active);for(const b of document.querySelectorAll(".mobile-flight [data-key]"))b.disabled=!active;}
  function hud(){
+  syncFlightControls();
   if(!state){recoveryHud(performance.now());return;}
   const p=localPlayer();
   $("game").classList.toggle("spectator-view",!p);
@@ -333,9 +335,10 @@
  $("code").addEventListener("keydown",e=>{if(e.key==="Enter")join()});
  addEventListener("keydown",e=>{if(phase!=="game"||staleInput||!playing()||!localPlayer()||localPlayer().dead||["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName)||e.altKey||e.ctrlKey||e.metaKey||!Object.hasOwn(keymap,e.key))return;e.preventDefault();if(keys.has(keymap[e.key]))return;keys.add(keymap[e.key]);sendInput()});
  addEventListener("keyup",e=>{if(Object.hasOwn(keymap,e.key)){keys.delete(keymap[e.key]);sendInput()}});
- addEventListener("blur",clearInput);document.addEventListener("visibilitychange",()=>{if(document.hidden)clearInput()});
+ addEventListener("blur",clearInput);addEventListener("pagehide",clearInput);screen.orientation?.addEventListener?.("change",clearInput);document.addEventListener("visibilitychange",()=>{if(document.hidden)clearInput()});
  for(const b of document.querySelectorAll("[data-key]")){
-  b.addEventListener("pointerdown",e=>{if(phase!=="game"||staleInput||!playing()||!localPlayer()||localPlayer().dead)return;e.preventDefault();b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b.dataset.key);b.classList.add("held");sendInput()});
+  b.addEventListener("pointerdown",e=>{if(phase!=="game"||staleInput||!playing()||!localPlayer()||localPlayer().dead)return;e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}pointers.set(e.pointerId,b.dataset.key);b.classList.add("held");sendInput()});
+  b.addEventListener("contextmenu",e=>e.preventDefault());
   for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>{pointers.delete(e.pointerId);if(![...pointers.values()].includes(b.dataset.key))b.classList.remove("held");sendInput()})
  }
  const invite=new URLSearchParams(location.search).get("room")?.toUpperCase();if(invite&&pattern.test(invite)){$("code").value=invite;const saved=readResume();if(saved?.room===invite&&typeof saved.name==="string"&&saved.name.trim()){$("name").value=saved.name;$("watch-only").checked=!!saved.watch;notice("Rejoining room "+invite+"…");join()}else notice("Enter your name and join room "+invite+".")}
