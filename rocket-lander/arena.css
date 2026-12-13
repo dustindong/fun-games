@@ -52,7 +52,7 @@ body{background:radial-gradient(ellipse at 50% 0,#172a42,transparent 62%),#080f1
 .cosmetic-options{min-width:0;display:grid;gap:6px}
 .cosmetic-options label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#b9cce0}
 .cosmetic-options select{width:100%;min-width:0;background:#17263a;color:#e6efff;border:1px solid #405772;border-radius:6px;padding:7px;font-size:13px}
-.cosmetic-note,.cosmetic-options #unlock-note{font-size:11px;margin:0;color:#a8bbd1}
+.cosmetic-note{font-size:11px;margin:0;color:#a8bbd1}
 .rocket-preview{margin:0;min-width:0;text-align:center;background:#0b1525;border:1px solid #354a63;border-radius:8px;overflow:hidden}
 .rocket-preview canvas{display:block;width:100%;height:auto;aspect-ratio:7/5;border:0}
 .rocket-preview figcaption{font:600 9px var(--mono);padding:4px;color:#8ab7d8;letter-spacing:.06em}
@@ -84,7 +84,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #73d
 .rank{gap:5px;border-color:#45455a}
 .rank .dot{border-radius:0}
 .rank.leading{border-radius:0;background:#ffbd691a;border-left:2px solid #ffbd69}
-.player-count,.cosmetic-note,.cosmetic-options #unlock-note{color:#c3bfd0}
+.player-count,.cosmetic-note{color:#c3bfd0}
 .match-overlay .dialog{background:#1a2033f5;border:2px solid #777287}
 #mode-description,.lobby-settings .arena-description{background:#101322;border-radius:0;border-left-color:#ffbd69}
 .rocket-preview{background:#101322;border-color:#625f73}
@@ -103,9 +103,14 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 .host-settings{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .host-settings .arena-select-label{grid-column:1/-1}
 .guest-settings{grid-column:1/-1;padding:8px;background:#101322;border:1px solid #55536a;color:#ffcb79;font:600 12px var(--mono)}
-#player-customization[hidden],#color-option[hidden],#host-settings[hidden],#guest-settings[hidden],#unlock-note[hidden]{display:none!important}
+#player-customization[hidden],#host-settings[hidden],#guest-settings[hidden]{display:none!important}
 @media(max-width:650px){.host-settings{gap:4px}}
 
 #game.spectator-view .personal-stat,#game.spectator-view .touch{display:none!important}
 #game.spectator-view .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 #game.spectator-view .match-clock{grid-column:auto}
+
+/* Two choices and one combined sprite preview. */
+.cosmetic-picker{grid-template-columns:minmax(0,1fr) minmax(110px,155px)}
+.rocket-preview figcaption{font-size:10px;line-height:1.4;letter-spacing:0;overflow-wrap:anywhere;padding:5px}
+@media(max-width:420px){.cosmetic-picker{grid-template-columns:minmax(0,1fr) 105px}.rocket-preview figcaption{font-size:9px}}
