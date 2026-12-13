@@ -225,7 +225,7 @@
   if(!render.prepare(state.settings.arena))return;
   const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/E.CONTACT;
   g.save();g.translate(fx.offset(),fx.offset());
-  RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress,capturer?capturer.name+" "+Math.floor(progress*100)+"%":"LAND HERE");
+  RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
   const mix=host?1:Math.min(1,(performance.now()-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000))));
   const altitude=[],input=controls(),active=playing();
   for(const q of state.players){

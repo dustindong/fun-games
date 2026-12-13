@@ -37,88 +37,19 @@
   }
   return {prepare,ctx};
  }
- // Docking station artwork. The original 60 x 10.4 pixel deck is the ONLY solid part.
- // The translucent reactor, approach guidance and HUD are decorative.
- const reducePadMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
- function platform(ctx,p,color,progress=0,label="LAND HERE"){
+ // Solid deck matches the existing collision rectangle. Progress is visual only.
+ function platform(ctx,p,color,progress=0){
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
-  const w=p.w,h=10.4,capture=Math.min(1,Math.max(0,Number.isFinite(progress)?progress:0));
-  const reduced=!!reducePadMotion?.matches,t=reduced?0:performance.now()/1000;
-  const pulse=reduced?1:.72+.28*Math.sin(t*4);
-  ctx.save();ctx.translate(p.x,p.y);
-  // Decorative elements use a standard 60-pixel layout; the deck width is authoritative.
-  ctx.scale(w/60,1);
-  const c=color;
-  function poly(points,fill,stroke){
-   ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);
-   for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);
-   ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}
+  const x=p.x-p.w/2,y=p.y,w=p.w,h=10.4;
+  const capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
+  ctx.save();
+  ctx.fillStyle="#79e5b5";ctx.fillRect(x,y,w,h);
+  ctx.fillStyle="#ffffff30";ctx.fillRect(x,y,w,1.5);
+  ctx.fillStyle="#00000020";ctx.fillRect(x,y+h-2,w,2);
+  if(capture>0){
+   ctx.fillStyle="#101a28";ctx.fillRect(x,y+h+4,w,4);
+   ctx.fillStyle=color;ctx.fillRect(x,y+h+4,w*capture,4);
   }
-  ctx.lineWidth=.75;
-  // Broad, subtle halo behind the station. No costly per-frame shadow blur.
-  ctx.fillStyle=c+"09";ctx.fillRect(-37,-5,74,36);
-  ctx.fillStyle=c+"12";ctx.fillRect(-32,-2,64,25);
-  // Projected approach corridor. Dashed light is intentionally distinct from solid metal.
-  ctx.strokeStyle=c;ctx.globalAlpha=.24+.2*pulse;ctx.setLineDash([2,3]);
-  ctx.beginPath();ctx.moveTo(-29,-2);ctx.lineTo(-22,-27);ctx.moveTo(29,-2);ctx.lineTo(22,-27);ctx.stroke();ctx.setLineDash([]);
-  ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(-7,-25);ctx.lineTo(0,-19);ctx.lineTo(7,-25);ctx.stroke();
-  ctx.globalAlpha=.4;ctx.beginPath();ctx.moveTo(-5,-18);ctx.lineTo(0,-14);ctx.lineTo(5,-18);ctx.stroke();ctx.globalAlpha=1;
-  // Translucent holographic undercarriage: recognizable as an effect, not collision geometry.
-  poly([[-27,10.4],[-20,19],[-9,22],[9,22],[20,19],[27,10.4]],c+"12",c+"65");
-  poly([[-18,11],[-12,18],[-6,19],[6,19],[12,18],[18,11]],"#142237b0",c+"75");
-  // Twin suspension nacelles and suspension struts.
-  for(const side of [-1,1]){
-   const sx=side*22;
-   ctx.fillStyle="#1d3145a0";ctx.fillRect(sx-4,11,8,5);
-   ctx.strokeStyle=c+"80";ctx.strokeRect(sx-4,11,8,5);
-   ctx.strokeStyle=c+"60";ctx.beginPath();ctx.moveTo(sx,16);ctx.lineTo(side*13,21);ctx.stroke();
-   // Short, flickering anti-gravity jets, visually lightweight and non-solid.
-   const jet=reduced?6:5+2*Math.sin(t*7+side);
-   poly([[sx-2.5,17],[sx+2.5,17],[sx,17+jet]],c+"48",null);
-   ctx.fillStyle=c;ctx.globalAlpha=.55+.3*pulse;ctx.fillRect(sx-2,16,4,1.5);ctx.globalAlpha=1;
-  }
-  // Central reactor, orbit rings and tiny telemetry details.
-  ctx.strokeStyle=c+"66";ctx.beginPath();ctx.ellipse(0,19,10,5,0,0,Math.PI*2);ctx.stroke();
-  ctx.strokeStyle=c;ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(0,19,5.2,t*1.6,t*1.6+Math.PI*1.45);ctx.stroke();ctx.globalAlpha=1;
-  ctx.fillStyle=c+"35";ctx.beginPath();ctx.arc(0,19,3.6,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle=c;ctx.globalAlpha=.6+.4*pulse;ctx.beginPath();ctx.arc(0,19,1.7+capture,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
-  // Metallic deck, entirely inside its existing collision rectangle.
-  ctx.fillStyle="#101c2d";ctx.fillRect(-30,0,60,h);
-  ctx.fillStyle="#3d5069";ctx.fillRect(-30,1.5,60,1.5);
-  ctx.fillStyle="#24364b";ctx.fillRect(-30,3,60,6.7);
-  ctx.strokeStyle="#7790a7";ctx.strokeRect(-29.6,.4,59.2,h-.8);
-  ctx.fillStyle=c;ctx.fillRect(-30,0,60,1.6);
-  ctx.fillStyle="#e6f8ff";ctx.globalAlpha=.8;ctx.fillRect(-29,0,58,.55);ctx.globalAlpha=1;
-  // Hazard stripes, bolts and independent navigation lamps.
-  for(const side of [-1,1]){
-   const sx=side*24;
-   ctx.fillStyle="#091321";ctx.fillRect(sx-5,3,10,6);
-   ctx.fillStyle="#d6aa60";
-   for(let i=0;i<3;i++){const bx=sx-4+i*3;poly([[bx,3.5],[bx+1.2,3.5],[bx+3,8],[bx+1.8,8]],"#d6aa60",null)}
-   ctx.fillStyle="#b7c9d8";ctx.fillRect(side*17-.6,8.1,1.2,1.2);
-   ctx.fillStyle=c;ctx.globalAlpha=pulse;ctx.fillRect(side*28-1,3.5,2,3);ctx.globalAlpha=1;
-  }
-  // Eight inset charge cells. Preserve continuous fractional capture progress.
-  const gap=1,cell=(32-7*gap)/8;
-  for(let i=0;i<8;i++){
-   const sx=-16+i*(cell+gap),fraction=Math.max(0,Math.min(1,capture*8-i));
-   ctx.fillStyle="#07111f";ctx.fillRect(sx,4,cell,4);
-   ctx.fillStyle=c+"40";ctx.fillRect(sx,7.5,cell,.5);
-   if(fraction>0){ctx.fillStyle=c;ctx.fillRect(sx,4,cell*fraction,4);ctx.fillStyle="#e8faff99";ctx.fillRect(sx,4,cell*fraction,.6)}
-  }
-  // Approach lights sweep toward center while idle; lock on during capture.
-  const scan=reduced||capture>0?0:18*(1-((t*.85)%1));
-  ctx.fillStyle=c;ctx.globalAlpha=.65+.35*pulse;ctx.fillRect(-scan-1.4,-3,2.8,1);ctx.fillRect(scan-1.4,-3,2.8,1);ctx.globalAlpha=1;
-  // Keep capture status below the station, with a readable compact HUD.
-  const title=String(label).slice(0,32);
-  ctx.font="600 10px monospace";ctx.textAlign="center";ctx.textBaseline="middle";
-  const tw=Math.max(66,ctx.measureText(title).width+20),left=-tw/2;
-  poly([[left+5,27],[-left-5,27],[-left,32],[-left,40],[left,40],[left,32]],"#081321ed",c+"70");
-  ctx.fillStyle=c;ctx.fillRect(left+3,33,2,4);ctx.fillRect(-left-5,33,2,4);
-  ctx.fillText(title,0,34,tw-16);
-  // Full-width charge rail, including a faint idle baseline.
-  ctx.fillStyle=c+"24";ctx.fillRect(left+5,42,tw-10,1.5);
-  if(capture>0){ctx.fillStyle=c;ctx.fillRect(left+5,42,(tw-10)*capture,1.5)}
   ctx.restore();
  }
  function rocket(g,color,skin,up,steer=0){
