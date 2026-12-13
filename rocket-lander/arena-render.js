@@ -46,6 +46,7 @@
   function poly(points,fill,stroke,line=.5){ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke()}}
   // A shallow top panel in perspective with a thick, luminous front fascia.
   ctx.fillStyle="#1c9cff0e";ctx.fillRect(-3,-2,66,14);
+  ctx.fillStyle="#10243e";ctx.fillRect(0,0,60,h);
   poly([[0,1],[60,1],[60,8],[57,10.4],[3,10.4],[0,8]],"#092242","#268dff");
   poly([[0,5],[60,5],[60,8],[57,9.2],[3,9.2],[0,8]],"#1558a5",null);
   poly([[0,5],[6,0],[54,0],[60,5],[56,6],[4,6]],"#2a3854","#53cfff",.8);
@@ -56,13 +57,15 @@
   if(capture>0){ctx.fillStyle="#091426";ctx.fillRect(4,h+4,52,4);ctx.strokeStyle="#659bc4";ctx.lineWidth=.6;ctx.strokeRect(4.3,h+4.3,51.4,3.4);ctx.fillStyle=color;ctx.fillRect(5,h+5,50*capture,2)}
   ctx.restore();
  }
+ const cosmeticMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
  function rocket(g,color,skin,up,steer=0,trail="default",now=performance.now()){
+  skin=RocketCosmetics.skin(skin);trail=RocketCosmetics.trail(trail);
   const retro=RocketCosmetics.retro[skin],effect=RocketCosmetics.trails[RocketCosmetics.trail(trail)];
-  const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,t=reduced?0:now;
+  const t=cosmeticMotion?.matches?0:now;
   g.save();g.translate(0,.6);g.scale(.35,.4);
   if(up){
    const length=27+Math.sin(t/38)*4;
-   const flame=g.createLinearGradient(0,10,0,34);flame.addColorStop(0,effect.core);flame.addColorStop(.35,effect.mid);flame.addColorStop(1,effect.tip+"00");
+   const flame=g.createLinearGradient(0,10,0,trail==="default"?31:34);flame.addColorStop(0,effect.core);flame.addColorStop(.35,effect.mid);flame.addColorStop(1,effect.tip+"00");
    g.fillStyle=flame;g.beginPath();g.moveTo(-5,11);g.lineTo(0,length);g.lineTo(5,11);g.fill();
    if(trail==="rainbow"){for(let i=0;i<5;i++){g.fillStyle=["#ff6d76","#ffce65","#7ee4a5","#52d9ff","#b58bff"][i];g.globalAlpha=.85-i*.12;g.fillRect(-2+i*.5,13+i*2.8,4-i*.5,3)}g.globalAlpha=1}
    if(trail==="ion"||trail==="crystal"){g.fillStyle=effect.mid;for(let i=0;i<3;i++){const y=18+(i*5+t/45)%15,x=(i%2?1:-1)*(4+i);if(trail==="ion")g.fillRect(x,y,1.5,2);else{g.beginPath();g.moveTo(x,y-2);g.lineTo(x+2,y);g.lineTo(x,y+3);g.lineTo(x-2,y);g.closePath();g.fill()}}}
