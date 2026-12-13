@@ -5,7 +5,7 @@
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
  const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),remote=rocketRemoteBuffer(E.STEP),{send,broadcast}=rocketPeerTransport(connections,perf);
  let sceneKey="",lobbySceneKey="";
- const INPUT_TIMEOUT=750,RECONNECT_MS=20000;let staleInput=false,signalRetry=0,retryAt=0,retryUntil=0,resumeKey="",guestConnect=null;const reserved=new Map(),expired=new Set();let migrationCheckpoint=null,lastCheckpointAt=0,migrationNominee=null,nomineeAckAt=0,claim=null,claimAt=0,migrated=false,migrationWait=0;const migratedSlots=new Set(),migrationProofs=new Map();let migrationEpoch=0,hostIdentity="host",signalLostAt=0;
+ const INPUT_TIMEOUT=750,RECONNECT_MS=20000;let staleInput=false,signalRetry=0,retryAt=0,retryUntil=0,resumeKey="",guestConnect=null;const reserved=new Map(),expired=new Set();let migrationCheckpoint=null,lastCheckpointAt=0,migrationNominee=null,nomineeAckAt=0,claim=null,claimAt=0,migrated=false,migrationWait=0;const migratedSlots=new Set(),migrationProofs=new Map();let migrationEpoch=0,hostIdentity="host",signalLostAt=0,recoveryBannerUntil=0,guestHoldUntil=0;
  async function resumeProof(key){if(typeof key!=="string"||! /^[a-f0-9]{32}$/.test(key))return "";try{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")}catch{return ""}}
  let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",rtt=null,lastPing=0,match=M.make(),finalResults=[],sequence=0,matchSignature="",rankKey="",rankedCache=[];
  const resumeStorage="rocket-lander-resume-v1";
@@ -18,11 +18,11 @@
  function code(){const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>alphabet[x%alphabet.length]).join("")}
  function url(){return location.origin+location.pathname+"?room="+room}
  function controls(){return rocketControls(keys,pointers)}
- function playing(){return state?.matchPhase==="playing"&&(state.overtime||remainingNow()>0)}
+ function playing(){return !migrationWait&&!guestHoldUntil&&!staleInput&&!signalLostAt&&state?.matchPhase==="playing"&&(state.overtime||remainingNow()>0)}
  let playersById=new Map(),previousById=new Map(),capturingPlayer=null,hostBefore=new Map();
  function localPlayer(){return playersById.get(myId)}
  function sendInput(){
-  if(phase!=="game"||!playing()||!localPlayer()||localPlayer().eliminated)return;const k=!host&&staleInput?{}:controls(),now=performance.now();lastSend=now;
+  if(phase!=="game"||state?.matchPhase!=="playing"||!localPlayer()||localPlayer().eliminated)return;const k=playing()?controls():{},now=performance.now();lastSend=now;
   if(host&&world)E.input(world,myId,k);else{
    client.record(now,k);
    send(hostConn,{t:"input",k});
@@ -32,7 +32,7 @@
  function clearInput(){audio.stop();keys.clear();pointers.clear();for(const b of document.querySelectorAll("[data-key]"))b.classList.remove("held");sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
-  clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
+  clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
@@ -106,7 +106,7 @@
  }
  function finishMatch(){finalResults=M.results(E.snapshot(world).players,match.settings.mode);clearInput();publish()}
  function lobbyAction(type,value){
-  if(state?.matchPhase!=="lobby"||(!localPlayer()&&type!=="play"))return;
+  if(migrationWait||guestHoldUntil||staleInput||state?.matchPhase!=="lobby"||(!localPlayer()&&type!=="play"))return;
   if(host){applyLobby(myId,type,value);publish()}else send(hostConn,{t:"lobby",action:type,value})
  }
  function changeCosmetic(type,id){
@@ -128,6 +128,7 @@
  }
  function clockText(ms){const seconds=Math.max(0,Math.ceil(ms/1000));return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")}
  function remainingNow(){
+  if(!host&&guestHoldUntil&&state)return state.remainingMs;
   if(host)return M.remaining(match,performance.now());
   if(!state)return M.DURATION;
   if(state.overtime)return 0;
@@ -186,8 +187,8 @@
      c.name=n;c.spectator=m.watch===true||match.phase!=="lobby"||world.players.size>=E.MAX;
      if(!c.spectator&&!E.add(world,c.peer,n)){send(c,{t:"error",message:"Unable to join."});setTimeout(()=>c.close(),500);return}
      c.resume=typeof m.resume==="string"&&/^[a-f0-9]{32}$/.test(m.resume)?m.resume:"";}
-     c.migration=m.migration===1;c.wireEncoder=m.wire===8?RocketWire.safeEncoder():m.wire===6?RocketWire.binaryEncoder():m.wire===5?RocketWire.streamEncoder():null;c.joined=true;c.lastInputAt=performance.now();c.inputExpired=false;clearTimeout(timer);connections.set(c.peer,c);if(migrated)send(c,{t:"migration-resumed",room,epoch:migrationEpoch});publish();
-    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="input"&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name)){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
+     c.migration=m.migration===1;c.wireEncoder=m.wire===8?RocketWire.safeEncoder():m.wire===6?RocketWire.binaryEncoder():m.wire===5?RocketWire.streamEncoder():null;c.joined=true;c.lastInputAt=performance.now();c.inputExpired=false;clearTimeout(timer);connections.set(c.peer,c);if(migrated){send(c,{t:"migration-resumed",room,epoch:migrationEpoch});send(c,{t:"migration-status",room,epoch:migrationEpoch,waiting:!!migrationWait})}publish();
+    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="input"&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name)){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
    });
    function disconnected(){clearTimeout(timer);if(session!==token||connections.get(c.peer)!==c)return;connections.delete(c.peer);if(world){E.input(world,c.peer,{});if(c.resume){reserved.set(c.peer,{c,until:performance.now()+RECONNECT_MS});}else E.remove(world,c.peer);publish()}}
    c.on("close",disconnected);c.on("error",disconnected);
@@ -202,7 +203,7 @@
   pending=setTimeout(()=>{if(session===token&&phase==="connecting")leave("Could not reach that room. Check the code and try again.")},15000);
   guestConnect=()=>{if(session!==token||!peer||peer.disconnected||peer.destroyed)return;const conn=peer.connect(prefix+room.toLowerCase(),{reliable:true});hostConn=conn;const wireDecoder=RocketWire.safeDecoder();
    conn.on("open",()=>{if(session===token&&hostConn===conn)send(conn,{t:"join",wire:8,migration:1,resume:resumeKey,name:n,watch:$("watch-only").checked})});
-   conn.on("data",m=>{if(session!==token||hostConn!==conn)return;perf.packet(m);if(m?.t==="migration-resumed"&&m.room===room&&Number.isSafeInteger(m.epoch)&&m.epoch>migrationEpoch){migrationEpoch=m.epoch;state=null;previous=null;playersById.clear();previousById.clear();client.reset();remote.reset();migrationCheckpoint=null;return}if(m?.t==="migration-checkpoint"){receiveCheckpoint(m);return}if(m?.t==="room-closed"){leave("The host ended the room. Create or join another room.");return}if(m&&m.t==="error"){leave(String(m.message||"Unable to join."));return}if(m?.t==="pong"&&Number.isFinite(m.time)){const sample=performance.now()-m.time;if(sample>=0&&sample<5000)rtt=rtt===null?sample:rtt*.75+sample*.25;return}accept(wireDecoder.unpack(m))});
+   conn.on("data",m=>{if(session!==token||hostConn!==conn)return;perf.packet(m);if(m?.t==="migration-status"&&m.room===room&&m.epoch===migrationEpoch){const was=guestHoldUntil;guestHoldUntil=m.waiting?performance.now()+12000:0;if(guestHoldUntil&&!was)clearInput();if(was&&!guestHoldUntil)recoveryBannerUntil=performance.now()+4000;return}if(m?.t==="migration-resumed"&&m.room===room&&Number.isSafeInteger(m.epoch)&&m.epoch>migrationEpoch){migrationEpoch=m.epoch;recoveryBannerUntil=performance.now()+4000;state=null;previous=null;playersById.clear();previousById.clear();client.reset();remote.reset();migrationCheckpoint=null;return}if(m?.t==="migration-checkpoint"){receiveCheckpoint(m);return}if(m?.t==="room-closed"){leave("The host ended the room. Create or join another room.");return}if(m&&m.t==="error"){leave(String(m.message||"Unable to join."));return}if(m?.t==="pong"&&Number.isFinite(m.time)){const sample=performance.now()-m.time;if(sample>=0&&sample<5000)rtt=rtt===null?sample:rtt*.75+sample*.25;return}accept(wireDecoder.unpack(m))});
    function retry(){if(session!==token||hostConn!==conn)return;if(phase!=="game"){leave("Connection to the host was lost.");return}hostConn=null;staleInput=true;clearInput();client.reset();remote.reset();if(!retryUntil)retryUntil=performance.now()+RECONNECT_MS;retryAt=performance.now()+1000;try{conn.close()}catch{}}
    conn.on("close",retry);conn.on("error",retry);
   };peer.on("open",id=>{if(session!==token)return;myId=id;if(!hostConn&&(!retryUntil||performance.now()<retryUntil))guestConnect()});
@@ -226,7 +227,7 @@
    world=restored;migrationEpoch=cp.epoch+1;hostIdentity=myId;E.remove(world,cp.hostId);
    for(const p of world.players.values())if(p.id!==myId){if(cp.roster.includes(p.id)&&cp.proofs[p.id]){migratedSlots.add(p.id);migrationProofs.set(p.id,cp.proofs[p.id])}else E.remove(world,p.id)}
    const n=performance.now(),m=cp.match;match=M.make();Object.assign(match,{phase:m.phase,round:m.round,settings:M.settings(m.settings),overtime:!!m.overtime,reason:m.reason||"",startAt:n+Math.max(0,m.remainingMs),endAt:m.overtime?Infinity:n+Math.max(0,m.remainingMs)+(m.phase==="countdown"?m.settings.minutes*60000:0)});
-   finalResults=Array.isArray(m.results)?m.results:[];sequence=cp.seq;state=null;previous=null;playersById.clear();previousById.clear();retryUntil=retryAt=0;staleInput=false;migrated=true;migrationWait=n+8000;clearResume();hostClock.reset();client.reset();remote.reset();clearInput();bindHost(candidate,token);
+   finalResults=Array.isArray(m.results)?m.results:[];sequence=cp.seq;state=null;previous=null;playersById.clear();previousById.clear();retryUntil=retryAt=0;staleInput=false;migrated=true;migrationWait=n+8000;recoveryBannerUntil=n+4000;clearResume();hostClock.reset();client.reset();remote.reset();clearInput();bindHost(candidate,token);
    setText("role","You are hosting · Room recovered");setText("connection","Host changed · waiting for players");publish();
   });
  }
@@ -246,8 +247,20 @@
   });
   $("ranks").replaceChildren(...rows);
  }
+ function recoveryHud(now){
+  const panel=$("recovery-overlay");if(!panel)return;
+  let title="",copy="",seconds=null;
+  if(host&&signalLostAt){title="Connection interrupted";copy="The host is reconnecting to the room service.";seconds=Math.max(0,Math.ceil((signalLostAt+15000-now)/1000))}
+  else if(host&&migrationWait){title="Restoring the match";copy="You are the new host. Waiting for remaining players.";seconds=Math.max(0,Math.ceil((migrationWait-now)/1000))}
+  else if(!host&&retryUntil){title=claim?"Recovering the room":"Reconnecting to host";copy=claim?"Attempting to take over as host.":"Waiting for the host or a backup player. Controls are paused.";seconds=Math.max(0,Math.ceil((retryUntil-now)/1000))}
+  else if(!host&&guestHoldUntil){title="Restoring the match";copy="A new host is ready. Waiting for remaining players."}
+  else if(!host&&staleInput){title="Connection unstable";copy="Controls are paused until updates resume."}
+  panel.hidden=!title;setText("recovery-title",title);setText("recovery-copy",copy);setText("recovery-time",seconds===null?"":seconds+"s remaining");
+  const banner=$("recovery-banner");if(banner){banner.hidden=!!title||now>=recoveryBannerUntil;setText("recovery-banner",host?"Room recovered · You are the host":"Room recovered · Connected to the new host")}
+  const matchOverlay=$("match-overlay");if(title&&matchOverlay)matchOverlay.hidden=true;
+ }
  function hud(){
-  if(!state)return;
+  if(!state){recoveryHud(performance.now());return;}
   const p=localPlayer();
   $("game").classList.toggle("spectator-view",!p);
   // Rank order depends on scoring/identity, not position, velocity or survival-frame counters.
@@ -258,7 +271,7 @@
   setText("progress",p?Math.floor(p.contacts/E.CONTACT*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
   setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":"Compete for the landing platform!");
-  rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();
+  rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();recoveryHud(performance.now());
   if(host){setText("connection",migrationWait?"Host changed · waiting for players":migrationNominee&&performance.now()-nomineeAckAt<3000&&nomineeAckAt>0?"Backup host ready":migrationNominee?"Preparing backup host…":"")}else{const age=performance.now()-receivedAt;setText("connection",retryUntil?"Reconnecting to host… "+Math.max(0,Math.ceil((retryUntil-performance.now())/1000))+"s":age>1500?"Connection interrupted · waiting for host":age>500?"Connection unstable · controls paused":rtt===null?"Measuring connection…":(rtt<100?"Good":rtt<200?"Fair":"Poor")+" connection · "+Math.round(rtt)+" ms ping")}
  }
  const render=RocketRender.create($("field"),E.W,E.H,E.FLOOR);
@@ -298,7 +311,7 @@
    if(peer?.disconnected&&!peer.destroyed&&now-signalRetry>5000){signalRetry=now;try{peer.reconnect()}catch{}}
    if(host&&world){
     for(const [id,r] of reserved)if(now>=r.until){reserved.delete(id);expired.add(id);if(expired.size>256)expired.delete(expired.values().next().value);E.remove(world,id);publish()}
-    if(migrationWait&&now>=migrationWait){for(const id of migratedSlots)E.remove(world,id);migratedSlots.clear();migrationProofs.clear();migrationWait=0;publish()}
+    if(migrationWait&&(now>=migrationWait||!migratedSlots.size)){for(const id of migratedSlots)E.remove(world,id);migratedSlots.clear();migrationProofs.clear();migrationWait=0;hostClock.reset();recoveryBannerUntil=now+4000;for(const c of connections.values())send(c,{t:"migration-status",room,epoch:migrationEpoch,waiting:false});publish()}
     if(!migrationWait||!migratedSlots.size){if(migrationWait){migrationWait=0;hostClock.reset()}if(peer?.open&&!peer.disconnected&&!peer.destroyed)updateMatch(performance.now(),dt)}else if(match.phase==="playing"&&!match.overtime)match.endAt+=dt*1000;else if(match.phase==="countdown"){match.startAt+=dt*1000;match.endAt+=dt*1000}perf.endSection("simulation",t);t=perf.mark();
     const due=now-lastBroadcast>=(match.phase==="playing"?30:150);
     // Keep the same network cadence, but skip duplicate local snapshots on high-refresh displays.
@@ -307,7 +320,7 @@
     }
     perf.endSection("network",t);
    }
-   else{if(!retryUntil&&now-receivedAt>5000){const old=hostConn;hostConn=null;staleInput=true;clearInput();client.reset();remote.reset();retryUntil=now+RECONNECT_MS;retryAt=now;try{old?.close()}catch{}}if(retryUntil)attemptTakeover(now);if(retryUntil&&now>=retryUntil){leave("Unable to reconnect to the host.");requestAnimationFrame(frame);return}if(retryAt&&now>=retryAt){retryAt=now+5000;if(!hostConn?.open||now-receivedAt>5000){const old=hostConn;hostConn=null;try{old?.close()}catch{}try{guestConnect?.()}catch{}}}if(now-receivedAt>500&&!staleInput){staleInput=true;clearInput();client.reset()}if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}perf.endSection("network",t);t=perf.mark();if(playing()&&now-receivedAt<500)client.advance(dt,controls());perf.endSection("simulation",t)}
+   else{if(guestHoldUntil&&now>=guestHoldUntil)guestHoldUntil=0;if(!retryUntil&&now-receivedAt>5000){const old=hostConn;hostConn=null;staleInput=true;clearInput();client.reset();remote.reset();retryUntil=now+RECONNECT_MS;retryAt=now;try{old?.close()}catch{}}if(retryUntil)attemptTakeover(now);if(retryUntil&&now>=retryUntil){leave("Unable to reconnect to the host.");requestAnimationFrame(frame);return}if(retryAt&&now>=retryAt){retryAt=now+5000;if(!hostConn?.open||now-receivedAt>5000){const old=hostConn;hostConn=null;try{old?.close()}catch{}try{guestConnect?.()}catch{}}}if(now-receivedAt>500&&!staleInput){staleInput=true;clearInput();client.reset()}if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}perf.endSection("network",t);t=perf.mark();if(playing()&&now-receivedAt<500)client.advance(dt,controls());perf.endSection("simulation",t)}
    const local=localPlayer(),active=playing()&&local&&!local.dead&&!staleInput,k=controls();audio.move(!!active&&k.up,!!active&&(k.left||k.right));
    t=perf.mark();fx.update(dt);fade.update(dt);draw(now);perf.endSection("render",t);t=perf.mark();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}perf.endSection("ui",t);
   }else audio.stop();perf.finish(now,rtt,!host&&perf.enabled&&state?.matchPhase==="playing"?()=>arrival.summary(now):null);requestAnimationFrame(frame)
