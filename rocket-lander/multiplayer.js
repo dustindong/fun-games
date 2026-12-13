@@ -2,8 +2,8 @@
  const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v12-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
- const audio=rocketAudio($("sound-toggle")),fx=rocketEffects();let lastBeep="",lifetime=0;try{lifetime=Number(localStorage.getItem("rocket-lifetime-captures"))||0}catch{}
- let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),acc=0,lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",prediction=null,predAcc=0,correction={x:0,y:0,a:0},inputHistory=[],rtt=null,lastPing=0,match=M.make(),finalResults=[],sequence=0,matchSignature="";
+ const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="",lifetime=0;try{lifetime=Number(localStorage.getItem("rocket-lifetime-captures"))||0}catch{}
+ let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),acc=0,lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",prediction=null,predAcc=0,correction={x:0,y:0,a:0},inputHistory=[],rtt=null,lastPing=0,match=M.make(),finalResults=[],sequence=0,matchSignature="",rankKey="",rankedCache=[];
  function notice(t){$("notice").textContent=t}
  function setPhase(p){phase=p;document.body.classList.toggle("in-game",p==="game");if(p==="home"){document.body.classList.remove("focus-mode");if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}$("home").hidden=p==="game";$("game").hidden=p!=="game";$("create").disabled=p==="connecting";$("join").disabled=p==="connecting"}
  function name(){const n=$("name").value.trim().slice(0,20);if(!n){notice("Enter your name first.");$("name").focus();return null}return n}
@@ -42,12 +42,12 @@
   const decay=Math.exp(-dt*18);correction.x*=decay;correction.y*=decay;correction.a*=decay;
  }
  function clearInput(){audio.stop();keys.clear();pointers.clear();for(const b of document.querySelectorAll("[data-key]"))b.classList.remove("held");sendInput()}
- function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();acc=0;rankSignature=""}
+ function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();acc=0;rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
   session++;clearTimeout(pending);clearInput();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
-  peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";acc=0;prediction=null;predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";
+  peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";acc=0;prediction=null;predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
  function accept(m){
@@ -59,7 +59,7 @@
   playersById=new Map();capturingPlayer=null;
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
   state=m;receivedAt=performance.now();
-  if(changed){clearInput();prediction=null;predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rankSignature="";matchSignature=""}
+  if(changed){clearInput();prediction=null;predAcc=0;correction={x:0,y:0,a:0};inputHistory=[];rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
   if(!host&&q&&m.matchPhase==="playing"){try{reconcile(q,previousById.get(myId),m.target,receivedAt)}catch(e){prediction=null;console.warn("Local prediction unavailable",e)}}
   if(phase==="connecting")enter()
  }
@@ -99,7 +99,7 @@
  function applyLobby(id,type,value){
   if(match.phase!=="lobby")return;const p=world.players.get(id);if(!p)return;
   if(type==="ready")p.ready=value===true;
-  if(type==="color"&&E.colors.includes(value)&&![...world.players.values()].some(q=>q.id!==id&&q.color===value))p.color=value;
+  if(type==="color"&&(p.skin==="classic"||p.skin==="delta")&&E.colors.includes(value)&&![...world.players.values()].some(q=>q.id!==id&&q.color===value))p.color=value;
   if(type==="skin"&&RocketCosmetics.skinIds.includes(value))p.skin=value;
   if(type==="trail"&&RocketCosmetics.trailIds.includes(value))p.trailStyle=value;
  }
@@ -118,36 +118,22 @@
   return Math.max(0,state.remainingMs-(performance.now()-receivedAt)-Math.min(250,(rtt||0)/2));
  }
  function matchHud(){
-  const mode=state.matchPhase,ms=remainingNow(),pcount=state.players.length,local=localPlayer(),settings=state.settings;
+  const mode=state.matchPhase,ms=remainingNow(),local=localPlayer(),settings=state.settings;
   setText("match-timer",state.overtime&&mode==="playing"?"OT":mode==="countdown"?clockText(settings.minutes*60000):clockText(ms));
   $("match-timer").classList.toggle("danger",mode==="playing"&&ms<=30000);
   setText("match-stage",mode==="lobby"?"Waiting to start":mode==="countdown"?"Get ready":mode==="playing"?(state.overtime?"Sudden death":"Round "+state.round):"Finished");
   $("match-overlay").hidden=mode==="playing";$("lobby-settings").hidden=mode!=="lobby";
-  $("mode-select").disabled=!host;$("duration-select").disabled=!host;$("arena-select").disabled=!host;
-  if(document.activeElement!==$("mode-select"))$("mode-select").value=settings.mode;
-  if(document.activeElement!==$("duration-select"))$("duration-select").value=String(settings.minutes);
-  if(document.activeElement!==$("arena-select"))$("arena-select").value=settings.arena;
-  const arena=RocketArenas.get(settings.arena);if($("arena-description").textContent!==arena.description)setText("arena-description",arena.description);
-  setText("arena-name",arena.name);
-  $("join-next").hidden=!!local||mode!=="lobby";$("join-next").disabled=pcount>=E.MAX;
-  $("ready-button").hidden=!local||mode!=="lobby"||host;setText("ready-button",local?.ready?"Not ready":"Ready up");
-  $("color-select").disabled=!local;$("skin-select").disabled=!local;$("trail-select").disabled=!local;
-  for(const option of $("color-select").options)option.disabled=state.players.some(p=>p.id!==myId&&p.color===option.value);
-  if(local&&document.activeElement!==$("color-select"))$("color-select").value=local.color;
-  if(local&&document.activeElement!==$("skin-select"))$("skin-select").value=RocketCosmetics.skin(local.skin);
-  if(local&&document.activeElement!==$("trail-select"))$("trail-select").value=RocketCosmetics.trail(local.trailStyle);
-  $("delta-option").disabled=lifetime<10;
-  setText("unlock-note",lifetime<10?"Delta hull unlock: "+lifetime+"/10 platforms":"Delta hull unlocked");
-  $("start-match").hidden=!(host&&mode==="lobby");$("start-match").disabled=pcount<2||!state.players.every(p=>p.ready);
+  setText("arena-name",RocketArenas.get(settings.arena).name);
+  if(mode==="lobby")lobbyUI.update(state,local,host,lifetime,myId);
+  else {
+   $("join-next").hidden=true;$("ready-button").hidden=true;$("start-match").hidden=true;
+  }
   $("rematch").hidden=!(host&&mode==="finished");$("final-ranks").hidden=mode!=="finished";
   setText("match-title",mode==="lobby"?"Ready to launch?":mode==="countdown"?String(Math.max(1,Math.ceil(ms/1000))):mode==="finished"?state.reason:"");
-  const descriptions={classic:"Earn 1 point per platform. The player with the most points when time runs out wins.",race:"Be the first to capture 10 platforms. If time runs out first, the highest score wins.",survival:"Start with 3 lives. Each crash costs a life. Be the last rocket standing, or have the most lives (then points) at the time limit.",team:"Compete on one of two teams. Every captured platform adds 1 point to your team. Highest combined score wins.",chaos:"Capture the most platforms while they move, gravity shifts and thrust is stronger."};
-  const description=descriptions[settings.mode]+(settings.mode==="survival"?"":" Tied leaders enter sudden death.");
-  if($("mode-description").textContent!==description)setText("mode-description",description);
-  setText("match-copy",mode==="lobby"?(pcount+" players · "+state.players.filter(p=>p.ready).length+" ready"+(local?"":" · Spectating")):mode==="countdown"?"Get ready to fly!":"");
+  if(mode==="countdown")setText("match-copy","Get ready to fly!");
   const beep=mode==="countdown"?"start-"+Math.ceil(ms/1000):mode==="playing"&&!state.overtime&&ms<=10000&&ms>0?"end-"+Math.ceil(ms/1000):"";
   if(beep&&beep!==lastBeep){audio.countdown();lastBeep=beep}
-  const sig=JSON.stringify([mode,state.round,state.results]);
+  const sig=mode==="finished"?JSON.stringify([state.round,state.results]):"";
   if(mode==="finished"){
    const winners=state.results.filter(p=>p.rank===1);
    setText("match-copy",winners.length?(settings.mode==="team"?"Team "+(winners[0].team===0?"Blue":"Orange")+" wins · "+winners[0].teamScore+" pts":winners.map(p=>p.name).join(", ")+(winners.length>1?" tie!":" wins!")+" · "+winners[0].score+" pts"):"No finishers.");
@@ -212,7 +198,11 @@
  }
  function hud(){
   if(!state)return;
-  const p=localPlayer(),ranked=M.results(state.players,state.settings.mode);
+  const p=localPlayer();
+  // Rank order depends on scoring/identity, not position, velocity or survival-frame counters.
+  const key=JSON.stringify([state.settings.mode,state.players.map(q=>[q.id,q.name,q.color,q.skin,q.team,q.score,q.crashes,q.eliminated,q.eliminatedAt])]);
+  if(key!==rankKey){rankKey=key;rankedCache=M.results(state.players,state.settings.mode)}
+  const ranked=rankedCache;
   setText("score",p?p.score.toLocaleString():"—");setText("position",p?"#"+(ranked.find(q=>q.id===myId)?.rank||1):"—");
   setText("progress",p?Math.floor(p.contacts/E.CONTACT*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
@@ -244,7 +234,7 @@
    g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-16));
   }
   fx.draw(g);g.restore();rocketAltitude(g,W,altitude);
-  if(active&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?.45:.3+.2*Math.sin(performance.now()/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
+  if(active&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=motion?.matches?.45:.3+.2*Math.sin(performance.now()/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
  }
  function frame(now){
   const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
@@ -259,7 +249,7 @@
    }
    else{if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}if(playing()&&now-receivedAt<500)predict(dt)}
    const local=localPlayer(),active=playing()&&local&&!local.dead,k=controls();audio.move(!!active&&k.up,!!active&&(k.left||k.right));
-   fx.update(dt);draw();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),$("color-select").value,$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}
+   fx.update(dt);draw();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),local.color,$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}
   }else audio.stop();requestAnimationFrame(frame)
  }
  $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});$("trail-select").addEventListener("change",()=>lobbyAction("trail",$("trail-select").value));
@@ -267,7 +257,7 @@
  $("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>leave("You left the room."));
  $("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(url());$("copy").textContent="Copied!";setTimeout(()=>$("copy").textContent="Copy invite link",1800)}catch{window.prompt("Copy invite link",url())}});
  $("code").addEventListener("keydown",e=>{if(e.key==="Enter")join()});
- addEventListener("keydown",e=>{if(phase!=="game"||!playing()||!localPlayer()||localPlayer().dead||e.altKey||e.ctrlKey||e.metaKey||!Object.hasOwn(keymap,e.key))return;e.preventDefault();if(keys.has(keymap[e.key]))return;keys.add(keymap[e.key]);sendInput()});
+ addEventListener("keydown",e=>{if(phase!=="game"||!playing()||!localPlayer()||localPlayer().dead||["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName)||e.altKey||e.ctrlKey||e.metaKey||!Object.hasOwn(keymap,e.key))return;e.preventDefault();if(keys.has(keymap[e.key]))return;keys.add(keymap[e.key]);sendInput()});
  addEventListener("keyup",e=>{if(Object.hasOwn(keymap,e.key)){keys.delete(keymap[e.key]);sendInput()}});
  addEventListener("blur",clearInput);document.addEventListener("visibilitychange",()=>{if(document.hidden)clearInput()});
  for(const b of document.querySelectorAll("[data-key]")){
