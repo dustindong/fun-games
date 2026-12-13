@@ -36,8 +36,8 @@
  }
  // Original, pre-rendered 16-bit artwork. Two small indexed PNG sheets are
  // shared between the arena, customization preview and score displays.
- const atlas=new Image(),backdrops=new Image();
- let atlasState="loading",backdropState="loading";
+ const atlas=new Image(),backdrops=new Image(),rockets=new Image(),thrusters=new Image();
+ let atlasState="loading",backdropState="loading",rocketState="loading",thrusterState="loading";
  const notify=()=>window.dispatchEvent(new Event("rocket-art-ready"));
  atlas.onload=()=>{atlasState=atlas.naturalWidth===256&&atlas.naturalHeight===192?"ready":"failed";notify()};
  atlas.onerror=()=>{atlasState="failed";notify()};
@@ -45,15 +45,21 @@
  backdrops.onload=()=>{backdropState=backdrops.naturalWidth===320&&backdrops.naturalHeight===948?"ready":"failed";notify()};
  backdrops.onerror=()=>{backdropState="failed";notify()};
  backdrops.src="retro-backdrops.png?v=1";
- const spriteState=()=>atlasState+":"+backdropState;
+ rockets.onload=()=>{rocketState=rockets.naturalWidth===400&&rockets.naturalHeight===60?"ready":"failed";notify()};
+ rockets.onerror=()=>{rocketState="failed";notify()};
+ rockets.src="classic-rockets.png?v=1";
+ thrusters.onload=()=>{thrusterState=thrusters.naturalWidth===168&&thrusters.naturalHeight===120?"ready":"failed";notify()};
+ thrusters.onerror=()=>{thrusterState="failed";notify()};
+ thrusters.src="classic-thrusters.png?v=1";
+ const spriteState=()=>[atlasState,backdropState,rocketState,thrusterState].join(":");
  const sceneOrder=["classic","lunar","space","asteroid","tower","micro"];
  const exhaustStyles=["default","plasma","ion","crystal","rainbow","fire","neon"];
  function exhaust(g,style,t){
-  if(atlasState!=="ready")return false;
+  if(thrusterState!=="ready")return false;
   const i=exhaustStyles.indexOf(style);if(i<0)return false;
   const frame=cosmeticMotion?.matches?1:Math.floor(Math.max(0,t)/85)%3;
   g.save();g.imageSmoothingEnabled=false;
-  g.drawImage(atlas,i*24,70+frame*32,24,32,-12.5,10,25,39);
+  g.drawImage(thrusters,i*24,frame*40,24,40,-12.5,13,25,36);
   g.restore();return true;
  }
  function previewBackground(g,w,h){
@@ -67,8 +73,6 @@
   g.imageSmoothingEnabled=false;
   [...value].forEach((ch,i)=>g.drawImage(atlas,digitChars.indexOf(ch)*6,176,5,7,i*6,0,5,7));return true;
  }
- // Keep the original atlas coordinates; the retired second cell is not selectable.
- const spriteX={classic:0,retro:48,mint:72,comet:96,star:120};
  function platform(ctx,p,color,progress=0){
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
   const x=p.x-p.w/2,y=p.y,w=p.w,h=13,capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
@@ -86,19 +90,19 @@
  const cosmeticMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
  function rocket(g,skin,up,steer=0,trail="default",now=performance.now()){
   skin=RocketCosmetics.skin(skin);trail=RocketCosmetics.trail(trail);
-  const retro=RocketCosmetics.retro[skin],effect=RocketCosmetics.trails[RocketCosmetics.trail(trail)];
+  const hull=RocketCosmetics.rockets[skin],effect=RocketCosmetics.trails[RocketCosmetics.trail(trail)];
   const t=cosmeticMotion?.matches?0:now;
   g.save();g.translate(0,.9);g.scale(.525,.6);
   if(up&&!exhaust(g,trail,t)){g.fillStyle=effect.mid;g.fillRect(-3,11,6,15)}
   if(steer){g.fillStyle="#ffbd69";g.fillRect(steer>0?8:-14,-7,6,3)}
-  if(atlasState==="ready"){
+  if(rocketState==="ready"){
    // The transform keeps the sprite at 14.4 x 21.6 world pixels.
    // Align the nozzle to the existing animated thrust origin and rotate with the physical body.
    g.imageSmoothingEnabled=false;
-   g.drawImage(atlas,spriteX[skin],0,24,36,-13.714,-19.5,27.428,36);
+   g.drawImage(rockets,hull.spriteX,0,40,60,-13.714,-19.5,27.428,36);
   }else{
    // Minimal compatibility fallback only while the image loads or if the asset fails.
-   g.fillStyle=retro?retro.main:"#72aae8";g.fillRect(-6,-10,12,20);g.fillStyle="#e7edf4";g.beginPath();g.moveTo(0,-19);g.lineTo(7,-8);g.lineTo(-7,-8);g.closePath();g.fill();
+   g.fillStyle=hull.main;g.fillRect(-6,-10,12,20);g.fillStyle="#e7edf4";g.beginPath();g.moveTo(0,-19);g.lineTo(7,-8);g.lineTo(-7,-8);g.closePath();g.fill();
   }
   g.restore();
  }
