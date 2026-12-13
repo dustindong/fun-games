@@ -199,6 +199,7 @@
  function hud(){
   if(!state)return;
   const p=localPlayer();
+  $("game").classList.toggle("spectator-view",!p);
   // Rank order depends on scoring/identity, not position, velocity or survival-frame counters.
   const key=JSON.stringify([state.settings.mode,state.players.map(q=>[q.id,q.name,q.color,q.skin,q.team,q.score,q.crashes,q.eliminated,q.eliminatedAt])]);
   if(key!==rankKey){rankKey=key;rankedCache=M.results(state.players,state.settings.mode)}
@@ -252,6 +253,7 @@
    fx.update(dt);draw();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),local.color,$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}
   }else audio.stop();requestAnimationFrame(frame)
  }
+ $("lobby-settings").addEventListener("focusout",()=>lobbyUI.invalidate());
  $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});$("trail-select").addEventListener("change",()=>lobbyAction("trail",$("trail-select").value));
  $("start-match").addEventListener("click",startMatch);$("rematch").addEventListener("click",returnLobby);
  $("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>leave("You left the room."));
