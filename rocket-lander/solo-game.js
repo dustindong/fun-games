@@ -1,0 +1,52 @@
+(function game(){
+ if(!globalThis.Box2D){document.getElementById("status").textContent="Physics library could not load. Refresh to try again.";return}
+ const {get:$,text:setText}=rocketDOM();
+ const {W,H,FLOOR,STEP,LAND_SPEED,MAX_TILT,WAIT,HALF_H,make,step}=engine(),render=RocketRender.create($("field"),W,H,FLOOR),g=render.ctx;
+ const keys=new Set(),pointers=new Map(),map={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
+ const audio=rocketAudio($("sound-toggle"));
+ let arenaId="classic",s=make(),mode="play",best=0,last=0,acc=0,particles=[];
+ function bestKey(){return "rocket-platform-count-best-v1"+(arenaId==="classic"?"":"-"+arenaId)}
+ function readBest(){best=0;try{best=Number(localStorage.getItem(bestKey()))||0}catch{}}
+ readBest();
+ function show(title,copy,button){$("overlay").hidden=false;$("headline").textContent=title;$("message").textContent=copy;$("action").textContent=button}
+ function hide(){$("overlay").hidden=true}
+ function clear(){audio.stop();keys.clear();pointers.clear();document.querySelectorAll("[data-key]").forEach(b=>b.classList.remove("held"))}
+ function start(){clear();arenaId=RocketArenas.valid($("arena-select").value);readBest();s=make(Math.random,arenaId);$("arena-description").textContent=s.arena.description;particles=[];mode="play";acc=0;hide();$("field").focus();hud()}
+ function pause(){if(mode==="play"){mode="paused";clear();show("Paused","Ready when you are.","Resume")}else if(mode==="paused"){mode="play";hide();acc=0;$("field").focus()}}
+ function action(){if(mode==="paused")pause();else start()}
+ function save(){if(s.score>best){best=s.score;try{localStorage.setItem(bestKey(),String(best))}catch{}}}
+ function hud(){
+ const speed=Math.hypot(s.vx,s.vy),left=s.old?Math.max(0,s.old.expires-s.t):0;
+ setText("score",s.score.toLocaleString());setText("best",best.toLocaleString());setText("speed",Math.round(speed));setText("angle",Math.round(Math.abs(s.a)*180/Math.PI)+"°");setText("timer",s.old?left.toFixed(1)+"s":"—");
+ $("speed").classList.toggle("safe",speed<=LAND_SPEED);$("speed").classList.toggle("danger",speed>LAND_SPEED);$("angle").classList.toggle("safe",Math.abs(s.a)<=MAX_TILT);$("timer").classList.toggle("danger",!!s.old&&left<1);
+ setText("status",mode==="crashed"?"FLIGHT ENDED":s.old?"PLATFORM FADING — KEEP CONTACT TO SCORE":s.award|| (s.rest==="floor"?"LIFT OFF TO THE GREEN PLATFORM":"LAND ON THE GREEN PLATFORM"));
+ $("pause").disabled=!(mode==="play"||mode==="paused");setText("pause",mode==="paused"?"Resume":"Pause");
+ }
+ function spark(x,y,n,color){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=30+Math.random()*100;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.5+Math.random()*.4,max:.9,color,r:2+Math.random()*2})}}
+ function update(dt){
+ if(mode==="play"){
+ const oldScore=s.score,old=s.old;step(s,rocketControls(keys,pointers),dt);
+ if(s.score!==oldScore){audio.score();save();spark(s.x,s.y+HALF_H,9,"#79e5b5")}
+ if(old&&!s.old)spark(old.x,old.y,9,"#f4be36");
+ if(s.thrust&&Math.random()<.5){const dx=-Math.sin(s.a),dy=Math.cos(s.a);particles.push({x:s.x+dx*7,y:s.y+dy*7,vx:s.vx+dx*45+(Math.random()-.5)*10,vy:s.vy+dy*45,life:.22,max:.22,color:"#ffa65c",r:.7+Math.random()*.7})}
+ if(s.state==="crashed"){mode="crashed";clear();audio.explosion();save();spark(s.x,s.y,48,"#ff9b65");show("Crash landing",s.reason+" Score: "+s.score.toLocaleString()+". Press R or tap Try again to restart.","Try again")}
+ }
+ if(mode!=="paused"){for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt}compactRocketItems(particles)}
+ }
+ function platform(p,used){
+ if(!p)return;const left=used?Math.max(0,p.expires-s.t):WAIT;RocketRender.platform(g,p,used?"#f4be36":"#79e5b5",used?1-left/WAIT:0,used?left.toFixed(1)+"s":"LAND HERE");
+ }
+ function draw(){
+ if(!render.prepare(arenaId))return;
+ if(s.old)platform(s.old,true);else platform(s.target,false);
+ for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r*.5,0,Math.PI*2);g.fill()}g.globalAlpha=1;
+ if(mode!=="crashed"&&s.y<0){rocketAltitude(g,W,[{x:s.x,y:s.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){for(const dx of [-(s.arena.right-s.arena.left),0,s.arena.right-s.arena.left].filter(dx=>dx===0||s.x+dx>=s.arena.left-8&&s.x+dx<=s.arena.right+8)){g.save();g.translate(s.x+dx,s.y);g.rotate(s.a);
+ RocketRender.rocket(g,"#72aae8","classic",mode==="play"&&s.thrust,mode==="play"?(s.right?-1:s.left?1:0):0);g.restore()}}
+ }
+ function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;acc+=dt;while(acc>=STEP){update(STEP);acc-=STEP}draw();hud();audio.move(mode==="play"&&s.thrust,mode==="play"&&(s.left||s.right));requestAnimationFrame(frame)}
+ addEventListener("keydown",e=>{if(e.altKey||e.ctrlKey||e.metaKey||["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName))return;if(mode==="crashed"&&e.key.toLowerCase()==="r"&&!e.repeat){e.preventDefault();start();return}if(!Object.hasOwn(map,e.key))return;e.preventDefault();if(mode==="play")keys.add(map[e.key])});
+ addEventListener("keyup",e=>{if(Object.hasOwn(map,e.key))keys.delete(map[e.key])});
+ addEventListener("blur",()=>{clear();if(mode==="play"&&s.rest!=="floor")pause()});document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode==="play"&&s.rest!=="floor")pause()});
+ for(const b of document.querySelectorAll("[data-key]")){b.addEventListener("pointerdown",e=>{e.preventDefault();if(mode==="crashed"&&b.dataset.key==="up")start();if(mode!=="play")return;b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b.dataset.key);b.classList.add("held")});for(const event of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(event,e=>{pointers.delete(e.pointerId);if(![...pointers.values()].includes(b.dataset.key))b.classList.remove("held")})}
+ $("arena-select").addEventListener("change",start);$("action").addEventListener("click",action);$("pause").addEventListener("click",pause);$("restart").addEventListener("click",start);start();draw();requestAnimationFrame(frame);
+})();
