@@ -42,11 +42,20 @@ function multiplayerEngine(){
  }
  function add(s,id,name,preferred,skin=RocketCosmetics.DEFAULT_SKIN,team=0,trailStyle=RocketCosmetics.DEFAULT_TRAIL){
   if(s.players.has(id)||s.players.size>=MAX)return false;
-  const used=new Set([...s.players.values()].map(p=>p.color)),p={id,name,color:colors.includes(preferred)&&!used.has(preferred)?preferred:colors.find(c=>!used.has(c)),skin:RocketCosmetics.skin(skin),trailStyle:RocketCosmetics.trail(trailStyle),team:team===1?1:0,ready:false,score:0,crashes:0,captureCrashes:0,longest:0,eliminated:false,eliminatedAt:0};
+  const used=new Set([...s.players.values()].map(p=>p.color)),p={id,name,color:colors.includes(preferred)&&!used.has(preferred)?preferred:colors.find(c=>!used.has(c)),skin:RocketCosmetics.skin(skin),trailStyle:RocketCosmetics.trail(trailStyle),team:team===1?1:0,ready:false,score:0,crashes:0,captureCrashes:0,abilityReady:0,longest:0,eliminated:false,eliminatedAt:0};
   s.players.set(id,p);spawn(s,p);return true;
  }
  function remove(s,id){const p=s.players.get(id);if(!p)return;if(p.body){s.byBody.delete(p.body);s.world.DestroyBody(p.body)}s.players.delete(id)}
  function input(s,id,k){const p=s.players.get(id);if(!p||!k||typeof k!=="object")return;p.input={left:k.left===true,right:k.right===true,up:k.up===true};p.lastInput=s.frame}
+ // One shared 12-second cooldown, enforced by the authoritative simulation.
+ function ability(s,id,type){
+  const p=s.players.get(id);if(!p||p.dead||p.eliminated||!p.body||s.frame<p.abilityReady||!["boost","brake","shield"].includes(type))return false;
+  const b=p.body,v=b.GetLinearVelocity(),a=b.GetAngle();
+  if(type==="boost"){const dx=v.x+22*Math.sin(a),dy=v.y-22*Math.cos(a),scale=Math.min(1,65/Math.max(1,Math.hypot(dx,dy)));b.SetLinearVelocity(new V(dx*scale,dy*scale))}
+  if(type==="brake"){b.SetLinearVelocity(new V(v.x*.2,v.y*.2));b.SetAngularVelocity(b.GetAngularVelocity()*.2)}
+  if(type==="shield")p.protectedUntil=Math.max(p.protectedUntil,s.frame+120);
+  b.SetAwake(true);p.abilityReady=s.frame+720;s.event={text:p.name+" · "+({boost:"Boost",brake:"Air brake",shield:"Shield"})[type],frame:s.frame};return true;
+ }
  function step(s){
   s.frame++;
   if(s.mode==="chaos"){
@@ -81,7 +90,7 @@ function multiplayerEngine(){
  // Migration checkpoints carry authoritative fields not included in presentation snapshots.
  function checkpoint(s){
   return {...snapshot(s),arenaId:s.arenaId,mode:s.mode,goalOrigin:s.goalOrigin,goalFrame:s.goalFrame,
-   players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,skin:p.skin,trailStyle:p.trailStyle,team:p.team,ready:p.ready,score:p.score,crashes:p.crashes,captureCrashes:p.captureCrashes,longest:p.longest,eliminated:p.eliminated,eliminatedAt:p.eliminatedAt,dead:p.dead,spawnFrame:p.spawnFrame,protectedUntil:p.protectedUntil,respawnAt:p.respawnAt??0,contacts:p.contacts,reason:p.reason,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,lastImpact:Number.isFinite(p.lastImpact)?p.lastImpact:-1000000,scrape:p.scrape||0,lastScrape:Number.isFinite(p.lastScrape)?p.lastScrape:-1000000}))};
+   players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,skin:p.skin,trailStyle:p.trailStyle,team:p.team,ready:p.ready,score:p.score,crashes:p.crashes,captureCrashes:p.captureCrashes,abilityReady:p.abilityReady,longest:p.longest,eliminated:p.eliminated,eliminatedAt:p.eliminatedAt,dead:p.dead,spawnFrame:p.spawnFrame,protectedUntil:p.protectedUntil,respawnAt:p.respawnAt??0,contacts:p.contacts,reason:p.reason,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,lastImpact:Number.isFinite(p.lastImpact)?p.lastImpact:-1000000,scrape:p.scrape||0,lastScrape:Number.isFinite(p.lastScrape)?p.lastScrape:-1000000}))};
  }
  function restore(c){
   if(!c||!Number.isSafeInteger(c.frame)||c.frame<0||!Array.isArray(c.players)||c.players.length>MAX||!c.target||!["x","y","w","id"].every(k=>Number.isFinite(c.target[k]))||!Number.isFinite(c.gravity)||!Number.isFinite(c.boost))throw Error("Invalid migration checkpoint");
@@ -92,7 +101,7 @@ function multiplayerEngine(){
    if(typeof q.id!=="string"||typeof q.name!=="string"||!["x","y","a","vx","vy","av","score","crashes","contacts","spawnFrame","protectedUntil","respawnAt"].every(k=>Number.isFinite(q[k]))||!add(s,q.id,q.name,q.color,q.skin,q.team,q.trailStyle))throw Error("Invalid migration player");
    const p=s.players.get(q.id);
    for(const k of ["ready","score","crashes","longest","eliminated","eliminatedAt","dead","spawnFrame","protectedUntil","respawnAt","contacts","reason","x","y","a","vx","vy","lastImpact","scrape","lastScrape"])p[k]=q[k];
-   p.captureCrashes=Number.isSafeInteger(q.captureCrashes)?q.captureCrashes:q.crashes;p.input={};p.lastInput=s.frame;p.thrust=false;
+   p.captureCrashes=Number.isSafeInteger(q.captureCrashes)?q.captureCrashes:q.crashes;p.abilityReady=Number.isSafeInteger(q.abilityReady)?q.abilityReady:0;p.input={};p.lastInput=s.frame;p.thrust=false;
    if(q.dead){s.byBody.delete(p.body);s.world.DestroyBody(p.body);p.body=null}
    else{p.body.SetPositionAndAngle(new V(q.x/SCALE,q.y/SCALE),q.a);p.body.SetLinearVelocity(new V(q.vx/SCALE,q.vy/SCALE));p.body.SetAngularVelocity(q.av);p.body.SetAwake(true)}
   }
@@ -115,5 +124,5 @@ function multiplayerEngine(){
   function pose(){const pos=rocket.GetPosition();return {x:RocketArenas.wrap(pos.x*SCALE,arena),y:pos.y*SCALE,a:norm(rocket.GetAngle())}}
   return {reset,tick,pose};
  }
- return {W,H,FLOOR,STEP,CONTACT,MAX,colors,make,add,remove,input,step,snapshot,checkpoint,restore,predictor};
+ return {W,H,FLOOR,STEP,CONTACT,MAX,colors,make,add,remove,input,ability,step,snapshot,checkpoint,restore,predictor};
 }
