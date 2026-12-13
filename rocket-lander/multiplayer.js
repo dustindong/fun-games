@@ -4,7 +4,7 @@
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
  const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),{send,broadcast}=rocketPeerTransport(connections,perf);
- let sceneKey="";
+ let sceneKey="",lobbySceneKey="";
  let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",rtt=null,lastPing=0,match=M.make(),finalResults=[],sequence=0,matchSignature="",rankKey="",rankedCache=[];
  function notice(t){$("notice").textContent=t}
  function setPhase(p){phase=p;document.body.classList.toggle("in-game",p==="game");if(p==="home"){document.body.classList.remove("focus-mode");if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}$("home").hidden=p==="game";$("game").hidden=p!=="game";$("create").disabled=p==="connecting";$("join").disabled=p==="connecting"}
@@ -42,6 +42,7 @@
   playersById=new Map();capturingPlayer=null;
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
   state=m;receivedAt=performance.now();
+  lobbySceneKey=m.matchPhase==="lobby"?JSON.stringify([m.settings.arena,m.target,m.players.map(q=>[q.id,q.x,q.y,q.a,q.skin,q.name,q.color,q.dead])]):"";
   if(changed){clearInput();client.reset();hostBefore.clear();sceneKey="";rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
   if(!host&&q&&m.matchPhase==="playing"){const t=perf.mark();try{client.reconcile(q,previousById.get(myId),m.target,receivedAt,m.settings,m.gravity,m.boost,rtt)}catch(e){client.reset();console.warn("Local prediction unavailable",e)}perf.endSection("network",t)}
   if(phase==="connecting")enter()
@@ -142,6 +143,7 @@
    const timer=setTimeout(()=>{if(!c.joined)c.close()},8000);
    c.on("data",m=>{
     if(session!==token||!world||!m||typeof m!=="object")return;
+    perf.packet(m);
     if(m.t==="join"&&!c.joined){
      const n=typeof m.name==="string"?m.name.trim().slice(0,20):"";
      if(!n||connections.size>=16){send(c,{t:"error",message:"Room unavailable or full."});setTimeout(()=>c.close(),500);return}
@@ -203,7 +205,7 @@
  function draw(now){
   if(!state)return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
   const arena=RocketArenas.get(state.settings.arena),span=arena.right-arena.left;
-  const key=state.matchPhase==="lobby"?JSON.stringify([state.settings.arena,state.target,state.players.map(q=>[q.id,q.x,q.y,q.a,q.skin,q.name,q.color,q.dead])]):"";
+  const key=lobbySceneKey;
   if(key&&key===sceneKey&&!render.needsRefresh(state.settings.arena))return;
   if(!render.prepare(state.settings.arena))return;sceneKey=key;
   const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/E.CONTACT;
