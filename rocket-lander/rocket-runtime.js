@@ -25,22 +25,27 @@ function rocketRenderPose(before,after,alpha,arena){
  const da=Math.atan2(Math.sin(after.a-before.a),Math.cos(after.a-before.a));
  return {x:RocketArenas.wrap(before.x+dx*t,arena),y:before.y+(after.y-before.y)*t,a:before.a+da*t};
 }
-function rocketFrameClock(step,maxSteps=6){
- let last=null,acc=0;
- return {reset(){last=null;acc=0},tick(now,update){
-  if(last===null){last=now;return 1}
-  const elapsed=Math.max(0,(now-last)/1000);last=now;
-  acc=Math.min(acc+elapsed,step*maxSteps);
-  while(acc+1e-9>=step){update(step);acc=Math.max(0,acc-step)}
+// Same bounded fixed-step accumulator for solo, host and client prediction.
+function rocketStepClock(step,maxSteps=6){
+ let acc=0;
+ return {reset(){acc=0},get alpha(){return Math.min(1,acc/step)},advance(dt,update,active=()=>true){
+  acc=Math.min(acc+Math.max(0,dt),step*maxSteps);
+  while(acc+1e-9>=step&&active()){update(step);acc=Math.max(0,acc-step)}
   return Math.min(1,acc/step);
  }};
 }
-
+function rocketFrameClock(step,maxSteps=6){
+ const fixed=rocketStepClock(step,maxSteps);let last=null;
+ return {reset(){last=null;fixed.reset()},tick(now,update){
+  if(last===null){last=now;return 1}
+  const elapsed=Math.max(0,(now-last)/1000);last=now;return fixed.advance(elapsed,update);
+ }};
+}
 // Visual-only capture transition: at most one translucent pad, no new physics body.
 function rocketPlatformFade(){
  const motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
  let pad=null,age=0;
- return {start(p){pad=p&&!motion?.matches?{x:p.x,y:p.y,w:p.w}:null;age=0},clear(){pad=null;age=0},
+ return {get active(){return !!pad},start(p){pad=p&&!motion?.matches?{x:p.x,y:p.y,w:p.w}:null;age=0},clear(){pad=null;age=0},
   update(dt){if(pad&&(age+=Math.max(0,dt))>=.18)pad=null},
   draw(g){if(!pad)return;const t=age/.18;g.save();g.globalAlpha*=.55*(1-t)*(1-t);g.translate(0,5*t);RocketRender.platform(g,pad,"#79e5b5");g.restore()}
  };

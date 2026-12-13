@@ -132,3 +132,7 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 
 /* The glyph sheet is only seven pixels tall; give it an explicit display height. */
 .stats>.stat{padding-block:7px}
+
+/* Optional diagnostics, hidden until F2 or ?debug=1. */
+.rocket-perf{position:absolute;top:8px;left:8px;z-index:3;max-width:calc(100% - 16px);padding:7px 9px;border:1px solid #777287;background:#101322e8;color:#f4ead5;font:500 11px/1.5 var(--mono);white-space:pre-wrap;pointer-events:none}
+.rocket-perf[hidden]{display:none!important}
