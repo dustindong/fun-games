@@ -26,3 +26,21 @@ function rocketClientPrediction(E){
  function pose(arena){if(!predictor)return null;const current=predictor.pose(),p=prior?rocketRenderPose(prior,current,clock.alpha,arena):current;return {x:RocketArenas.wrap(p.x+correction.x,arena),y:p.y+correction.y,a:p.a+correction.a}}
  return {reset,record,reconcile,advance,pose,get active(){return !!predictor}};
 }
+
+// Arrival variation is measured against simulation time, not inferred packet loss.
+function rocketSnapshotStats(step){
+ let last=null,index=0,count=0,maxGap=0;
+ const variation=new Float64Array(120);
+ function reset(){last=null;index=0;count=0;maxGap=0}
+ function record(frame,now){
+  if(!Number.isFinite(frame)||!Number.isFinite(now))return;
+  if(last&&frame<=last.frame)return;
+  if(last){const gap=Math.max(0,now-last.now);variation[index]=Math.abs(gap-(frame-last.frame)*step*1000);index=(index+1)%variation.length;count=Math.min(count+1,variation.length);maxGap=Math.max(maxGap,gap)}
+  last={frame,now}
+ }
+ function summary(now){
+  const sorted=Array.from(variation.subarray(0,count)).sort((a,b)=>a-b);
+  return {samples:count,jitter:count?sorted[Math.ceil(count*.95)-1]:null,maxGap,age:last?Math.max(0,now-last.now):null}
+ }
+ return {reset,record,summary};
+}
