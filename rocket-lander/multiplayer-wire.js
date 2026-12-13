@@ -20,7 +20,34 @@ const RocketWire=(()=>{
   if(!meta||!Array.isArray(m.p)||m.p.length!==meta.length||m.p.some(row=>!Array.isArray(row)||row.length!==playerKeys.length-6))return null;
   return unpack({t:"s",d:m.d,p:m.p.map((row,i)=>meta[i].concat(row))});
  }}}
- return {pack,unpack,streamEncoder,streamDecoder,version:"metadata-5"};
+ // Binary deltas retain JSON keyframes and uncommon fields.
+ const numeric=[1,5,6,7,8,9,10,11,12,13,15],flags=[0,2,4,14,16],scales=[1,100,100,10000,1000,1000,10000,1,1,1,1000];
+ function binaryEncode(m){
+  if(m?.t!=="sd")return m;
+  const rows=m.p,header=new TextEncoder().encode(JSON.stringify([m.d,rows.map(row=>[row[3],row[17]])]));
+  if(header.length>65535)return m;
+  const values=rows.map(row=>numeric.map((k,i)=>Math.round(row[k]*scales[i])));
+  if(rows.some((row,j)=>numeric.some((k,i)=>typeof row[k]!=="number"||!Number.isFinite(row[k])||values[j][i]<-2147483648||values[j][i]>2147483647||Math.abs(values[j][i]/scales[i]-row[k])>1e-9)||flags.some(k=>typeof row[k]!=="boolean")))return m;
+  const out=[82,54,rows.length,header.length&255,header.length>>8];
+  for(const b of header)out.push(b);
+  for(let j=0;j<rows.length;j++){out.push(flags.reduce((n,k,i)=>n|(rows[j][k]?1<<i:0),0));for(const v of values[j]){let u=((v<<1)^(v>>31))>>>0;while(u>=128){out.push((u&127)|128);u>>>=7}out.push(u)}}
+  return Uint8Array.from(out).buffer;
+ }
+ function binaryDecode(m){
+  if(!(m instanceof ArrayBuffer)&&!ArrayBuffer.isView(m))return m;
+  try{
+   const b=m instanceof ArrayBuffer?new Uint8Array(m):new Uint8Array(m.buffer,m.byteOffset,m.byteLength);
+   if(b.length<5||b[0]!==82||b[1]!==54||b[2]>8)return null;
+   const len=b[3]+256*b[4];let p=5+len;if(p>b.length)return null;
+   const [d,tail]=JSON.parse(new TextDecoder().decode(b.subarray(5,p)));if(!Array.isArray(tail)||tail.length!==b[2]||tail.some(t=>!Array.isArray(t)||t.length!==2))return null;
+   const rows=[];
+   for(let j=0;j<b[2];j++){if(p>=b.length)return null;const row=Array(18),mask=b[p++];flags.forEach((k,i)=>row[k]=!!(mask&(1<<i)));for(let i=0;i<numeric.length;i++){let u=0,done=false;for(let shift=0;shift<=28;shift+=7){if(p>=b.length)return null;const v=b[p++];if(shift===28&&(v&240))return null;u|=(v&127)<<shift;if(!(v&128)){done=true;break}}if(!done)return null;row[numeric[i]]=((u>>>1)^-(u&1))/scales[i]}[row[3],row[17]]=tail[j];rows.push(row)}
+   return p===b.length?{t:"sd",d,p:rows}:null;
+  }catch{return null}
+ }
+ function binaryEncoder(){const e=streamEncoder();return {pack:m=>binaryEncode(e.pack(m))}}
+ function binaryDecoder(){const d=streamDecoder();return {unpack:m=>d.unpack(binaryDecode(m))}}
+ return {pack,unpack,streamEncoder,streamDecoder,binaryEncoder,binaryDecoder,version:"binary-6"};
 })();
 // Buffer remote poses on simulation time; leave local prediction and authoritative state untouched.
 function rocketRemoteBuffer(step){
