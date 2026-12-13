@@ -114,12 +114,7 @@
  if(s.old)platform(s.old,true);else platform(s.target,false);
  for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r*.5,0,Math.PI*2);g.fill()}g.globalAlpha=1;
  if(mode!=="crashed"&&s.y<0){rocketAltitude(g,W,[{x:s.x,y:s.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){for(const dx of [-(s.arena.right-s.arena.left),0,s.arena.right-s.arena.left].filter(dx=>dx===0||s.x+dx>=s.arena.left-8&&s.x+dx<=s.arena.right+8)){g.save();g.translate(s.x+dx,s.y);g.rotate(s.a);
- // Original rocket illustration, scaled to the unchanged calibrated collision dimensions.
- g.translate(0,.6);g.scale(.35,.4);
- if(mode==="play"&&(s.left||s.right)){g.fillStyle="#ff9b65";const side=s.right? -1:1;g.beginPath();g.moveTo(side*7,-8);g.lineTo(side*15,-8);g.lineTo(side*7,-3);g.fill()} if(s.thrust&&mode==="play"){g.fillStyle="#ff9b65";g.beginPath();g.moveTo(-5,12);g.lineTo(0,25+Math.random()*9);g.lineTo(5,12);g.fill()}
- g.fillStyle="#f7815c";g.beginPath();g.moveTo(-7,1);g.lineTo(-13,16);g.lineTo(-5,13);g.moveTo(7,1);g.lineTo(13,16);g.lineTo(5,13);g.fill();
- g.fillStyle="#e3ebf1";g.strokeStyle="#8faac3";g.lineWidth=1.5;g.beginPath();g.moveTo(0,-19);g.quadraticCurveTo(12,-7,8,10);g.lineTo(-8,10);g.quadraticCurveTo(-12,-7,0,-19);g.closePath();g.fill();g.stroke();g.fillStyle="#72aae8";g.beginPath();g.arc(0,-5,4,0,Math.PI*2);g.fill();
- g.strokeStyle="#e3ebf1";g.lineWidth=2;g.beginPath();g.moveTo(-13,16);g.lineTo(-7,16);g.moveTo(7,16);g.lineTo(13,16);g.stroke();g.restore()}}
+ RocketRender.rocket(g,"#72aae8","classic",mode==="play"&&s.thrust,mode==="play"?(s.right?-1:s.left?1:0):0);g.restore()}}
  }
  function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;acc+=dt;while(acc>=STEP){update(STEP);acc-=STEP}draw();hud();audio.move(mode==="play"&&s.thrust,mode==="play"&&(s.left||s.right));requestAnimationFrame(frame)}
  addEventListener("keydown",e=>{if(e.altKey||e.ctrlKey||e.metaKey||["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName))return;if(mode==="crashed"&&e.key.toLowerCase()==="r"&&!e.repeat){e.preventDefault();start();return}if(!Object.hasOwn(map,e.key))return;e.preventDefault();if(mode==="play")keys.add(map[e.key])});
