@@ -7,7 +7,20 @@ const RocketWire=(()=>{
  function pack(m){if(m.t!=="state")return m;return {t:"s",d:stateKeys.map(k=>m[k]),p:m.players.map(p=>playerKeys.map(k=>{const v=p[k],scale=precision[k];return scale&&Number.isFinite(v)?Math.round(v*scale)/scale:v}))}}
  function unpack(m){if(m?.t!=="s")return m;if(!Array.isArray(m.d)||m.d.length!==stateKeys.length||!Array.isArray(m.p)||m.p.length>8||m.p.some(p=>!Array.isArray(p)||p.length!==playerKeys.length))return null;
   const s={t:"state"};stateKeys.forEach((k,i)=>s[k]=m.d[i]);s.players=m.p.map(row=>Object.fromEntries(playerKeys.map((k,i)=>[k,row[i]])));return s}
- return {pack,unpack,version:"precision-3"};
+ // Reliable ordered links may reuse metadata, with periodic independent keyframes.
+ function streamEncoder(){let signature="",count=0;return {pack(m){
+  const full=pack(m);if(full.t!=="s")return full;
+  const meta=full.p.map(row=>row.slice(0,6)),sig=JSON.stringify(meta);
+  if(sig!==signature||count++%30===0){signature=sig;return full}
+  return {t:"sd",d:full.d,p:full.p.map(row=>row.slice(6))};
+ }}}
+ function streamDecoder(){let meta=null;return {unpack(m){
+  if(m?.t==="s"){const state=unpack(m);if(state)meta=m.p.map(row=>row.slice(0,6));return state}
+  if(m?.t!=="sd")return unpack(m);
+  if(!meta||!Array.isArray(m.p)||m.p.length!==meta.length||m.p.some(row=>!Array.isArray(row)||row.length!==playerKeys.length-6))return null;
+  return unpack({t:"s",d:m.d,p:m.p.map((row,i)=>meta[i].concat(row))});
+ }}}
+ return {pack,unpack,streamEncoder,streamDecoder,version:"metadata-5"};
 })();
 // Buffer remote poses on simulation time; leave local prediction and authoritative state untouched.
 function rocketRemoteBuffer(step){
