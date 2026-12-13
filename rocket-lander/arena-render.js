@@ -37,18 +37,35 @@
   }
   return {prepare,ctx};
  }
- // Solid deck matches the existing collision rectangle. Progress is visual only.
+ // Clean Neon: solid deck, restrained cyan light, active-only capture meter.
+ // The entire deck stays aligned with the original collision rectangle.
  function platform(ctx,p,color,progress=0){
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
   const x=p.x-p.w/2,y=p.y,w=p.w,h=10.4;
   const capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
+  const rim="#49cfff",bevel=Math.min(3,w*.06);
   ctx.save();
-  ctx.fillStyle="#79e5b5";ctx.fillRect(x,y,w,h);
-  ctx.fillStyle="#ffffff30";ctx.fillRect(x,y,w,1.5);
-  ctx.fillStyle="#00000020";ctx.fillRect(x,y+h-2,w,2);
+  // Layered low-opacity glow avoids expensive canvas shadow blur.
+  ctx.fillStyle="#248fff0c";ctx.fillRect(x-3,y-2,w+6,h+4);
+  ctx.fillStyle="#35bfff19";ctx.fillRect(x-1,y-1,w+2,h+2);
+  // Solid navy deck with a beveled face and illuminated outline.
+  ctx.fillStyle="#14263e";ctx.fillRect(x,y,w,h);
+  ctx.fillStyle="#304b69";ctx.fillRect(x+bevel,y+1,w-2*bevel,3);
+  ctx.fillStyle="#0b1930";ctx.fillRect(x+bevel,y+5,w-2*bevel,h-6);
+  ctx.strokeStyle=rim;ctx.lineWidth=.8;
+  ctx.strokeRect(x+.4,y+.4,w-.8,h-.8);
+  // Bright touchdown rail and diagonal end accents.
+  ctx.fillStyle="#b5f4ff";ctx.fillRect(x+.5,y+.3,w-1,1.2);
+  ctx.fillStyle="#2ca8ff";ctx.fillRect(x+bevel,y+h-2,w-2*bevel,1.3);
+  ctx.strokeStyle="#8feaff";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(x+.8,y+3);ctx.lineTo(x+bevel,y+h-1.1);
+  ctx.moveTo(x+w-.8,y+3);ctx.lineTo(x+w-bevel,y+h-1.1);ctx.stroke();
+  // Narrow outlined capture bar stays hidden until landing progress begins.
   if(capture>0){
-   ctx.fillStyle="#101a28";ctx.fillRect(x,y+h+4,w,4);
-   ctx.fillStyle=color;ctx.fillRect(x,y+h+4,w*capture,4);
+   const bx=x+3,bw=w-6,by=y+h+4;
+   ctx.fillStyle="#081321";ctx.fillRect(bx,by,bw,4);
+   ctx.strokeStyle="#7b9dbb";ctx.lineWidth=.65;ctx.strokeRect(bx+.325,by+.325,bw-.65,3.35);
+   ctx.fillStyle=color;ctx.fillRect(bx+1,by+1,(bw-2)*capture,2);
   }
   ctx.restore();
  }
