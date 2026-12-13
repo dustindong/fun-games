@@ -107,14 +107,7 @@
  if(mode!=="paused"){for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt}particles=particles.filter(p=>p.life>0)}
  }
  function platform(p,used){
- if(!p)return;
- const x=p.x-p.w/2,left=used?Math.max(0,p.expires-s.t):WAIT;
- g.save();g.globalAlpha=used?left/WAIT:1;
- g.fillStyle=used?"#a07839":"#244b48";g.fillRect(x,p.y,p.w,Math.min(9,H-p.y));
- g.fillStyle=used?"#f4be36":"#79e5b5";g.fillRect(x,p.y-2,p.w,4);
- if(used){g.fillStyle="#f4be36";g.fillRect(x,p.y+12,p.w*left/WAIT,3)}
- g.font="600 11px monospace";g.textAlign="center";g.fillStyle=used?"#f4be36":"#a5f6d0";
- g.fillText(used?left.toFixed(1)+"s":"LAND HERE",p.x,p.y-12);g.restore();
+ if(!p)return;const left=used?Math.max(0,p.expires-s.t):WAIT;RocketRender.platform(g,p,used?"#f4be36":"#79e5b5",used?1-left/WAIT:0,used?left.toFixed(1)+"s":"LAND HERE");
  }
  function draw(){
  if(!render.prepare(arenaId))return;
