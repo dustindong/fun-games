@@ -152,7 +152,7 @@
    const winners=state.results.filter(p=>p.rank===1);
    setText("match-copy",winners.length?(settings.mode==="team"?"Team "+(winners[0].team===0?"Blue":"Orange")+" wins · "+winners[0].teamScore+" pts":winners.map(p=>p.name).join(", ")+(winners.length>1?" tie!":" wins!")+" · "+winners[0].score+" pts"):"No finishers.");
    if(sig!==matchSignature){
-    const rows=state.results.map(p=>{const row=document.createElement("div");row.className="result-row";const rank=document.createElement("span");rank.textContent="#"+p.rank;const n=document.createElement("span");n.textContent=p.name+(p.id===myId?" (you)":"")+" · "+p.crashes+" crashes · "+Math.floor(p.longest/60)+"s survival";n.style.color=p.color;n.title=n.textContent;const score=document.createElement("strong");score.textContent=p.score+" pts";row.append(rank,n,score);return row});$("final-ranks").replaceChildren(...rows)
+    const rows=state.results.map(p=>{const row=document.createElement("div");row.className="result-row";const rank=document.createElement("span");rank.textContent="#"+p.rank;const n=document.createElement("span");n.textContent=p.name+(p.id===myId?" (you)":"")+" · "+p.crashes+" crashes · "+Math.floor(p.longest/60)+"s survival";n.style.color=p.color;n.title=n.textContent;const score=document.createElement("strong");score.textContent=p.score+" pts";row.append(rank,n,score);RocketArcadeHUD.paint(score);return row});$("final-ranks").replaceChildren(...rows)
    }
   }
   matchSignature=sig;
@@ -206,7 +206,7 @@
    const label=document.createElement("span");label.className="player-name";label.textContent=p.name+(p.id===myId?" (you)":"");label.title=label.textContent;
    const score=document.createElement("span");score.className="score";score.textContent=state.settings.mode==="team"?p.teamScore+" team":p.score.toLocaleString();
    const meta=document.createElement("small");meta.textContent=state.matchPhase==="lobby"?(p.ready?"Ready":"Not ready"):(state.settings.mode==="survival"?p.lives+" lives · ":state.settings.mode==="team"?(p.team===0?"Blue · ":"Orange · "):"")+(leading?(sorted.filter(q=>q.score===p.score).length>1?"Tied lead · ":"Leading · "):"")+p.crashes+" crash"+(p.crashes===1?"":"es")+(p.eliminated?" · Eliminated":p.dead?" · Respawning":"");
-   row.append(n,dot,label,score,meta);return row;
+   row.append(n,dot,label,score,meta);RocketArcadeHUD.paint(score);return row;
   });
   $("ranks").replaceChildren(...rows);
  }
