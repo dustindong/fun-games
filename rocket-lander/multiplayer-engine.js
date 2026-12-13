@@ -44,7 +44,7 @@ function multiplayerEngine(){
  function spawn(s,p){
   let x=W/2,best=-1;
   for(let i=0;i<17;i++){
-   const candidate=s.arena.left+24+i*(s.arena.right-s.arena.left-48)/16;let clearance=W;
+   const margin=s.arena.left===0?40:24,candidate=s.arena.left+margin+i*(s.arena.right-s.arena.left-2*margin)/16;let clearance=W;
    for(const q of s.players.values())if(q!==p&&q.body){const pos=q.body.GetPosition();clearance=Math.min(clearance,Math.hypot(candidate-pos.x*SCALE,FLOOR-7.2-pos.y*SCALE))}
    if(clearance>best){best=clearance;x=candidate}
   }
