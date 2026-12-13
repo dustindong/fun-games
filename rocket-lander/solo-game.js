@@ -60,7 +60,7 @@
   m=perf.mark();draw(alpha);perf.endSection("render",m);
   m=perf.mark();if(t-lastHud>=50||hudScore!==s.score||hudMode!==mode){hud();lastHud=t;hudScore=s.score;hudMode=mode}
   if($("cosmetic-panel").open)RocketCosmetics.preview($("rocket-preview"),skin,trail,t);
-  audio.move(mode==="play"&&s.thrust,mode==="play"&&(s.left||s.right));perf.endSection("ui",m);perf.finish(t);requestAnimationFrame(frame)
+  audio.music(mode==="play"?"match":mode==="paused"?"lobby":"");audio.move(mode==="play"&&s.thrust,mode==="play"&&(s.left||s.right));perf.endSection("ui",m);perf.finish(t);requestAnimationFrame(frame)
  }
  addEventListener("keydown",e=>{if(e.altKey||e.ctrlKey||e.metaKey||["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName))return;if(mode==="crashed"&&e.key.toLowerCase()==="r"&&!e.repeat){e.preventDefault();start();return}if(!Object.hasOwn(map,e.key))return;e.preventDefault();if(mode==="play")keys.add(map[e.key])});
  addEventListener("keyup",e=>{if(Object.hasOwn(map,e.key))keys.delete(map[e.key])});
