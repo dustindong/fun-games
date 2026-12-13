@@ -12,8 +12,8 @@ const RocketArenas=(()=>{
  function valid(id){return Object.hasOwn(data,id)?id:"classic"}
  function wrap(x,a){const span=a.right-a.left;return a.left+((x-a.left)%span+span)%span}
  function goal(a,random,chaos=false){
-  const margin=chaos?120:85,min=a.left+margin,max=a.right-margin;
-  function safe(x,y){return a.rocks.every(o=>Math.abs(x-o.x)>o.w/2+45+(chaos?75:0)+18||Math.abs(y-o.y)>o.h/2+30)}
+  const margin=chaos?105:70,min=a.left+margin,max=a.right-margin;
+  function safe(x,y){return a.rocks.every(o=>Math.abs(x-o.x)>o.w/2+30+(chaos?75:0)+18||Math.abs(y-o.y)>o.h/2+30)}
   for(let i=0;i<100;i++){const x=min+random()*(max-min),y=a.top+random()*(a.bottom-a.top);if(safe(x,y))return {x,y}}
   for(let y=a.top;y<=a.bottom;y+=16)for(let x=min;x<=max;x+=16)if(safe(x,y))return {x,y};
   return {x:(a.left+a.right)/2,y:a.top};
