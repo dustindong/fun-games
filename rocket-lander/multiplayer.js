@@ -20,7 +20,7 @@
  function controls(){return rocketControls(keys,pointers)}
  function captureFrames(){return state?.settings?.mode==="rush"?45:state?.settings?.mode==="king"?180:E.CONTACT}
  function abilityRemaining(){return Math.max(0,((state?.settings?.abilityReady?.[myId]||0)-(state?.frame||0))/60)}
- function useAbility(type){if(!playing()||!state?.settings?.powers||!localPlayer()||localPlayer().dead||localPlayer().eliminated||abilityRemaining()>0||!["boost","brake","shield"].includes(type))return;if(host){if(E.ability(world,myId,type))publish()}else send(hostConn,{t:"ability",ability:type})}
+ function useAbility(type){if(!playing()||!state?.settings?.powers||!localPlayer()||localPlayer().dead||localPlayer().eliminated||abilityRemaining()>0||!["boost","brake","shield"].includes(type))return;if(host){if(E.ability(world,myId,type))publish()}else if(!lastAbilityRequest||performance.now()-lastAbilityRequest>=250){lastAbilityRequest=performance.now();send(hostConn,{t:"ability",ability:type})}}
  function abilityHud(){const panel=$("ability-deck");if(!panel)return;const visible=!!state?.settings?.powers&&state?.matchPhase==="playing"&&!!localPlayer();panel.hidden=!visible;if(!visible)return;const seconds=abilityRemaining(),ready=playing()&&!localPlayer().dead&&!localPlayer().eliminated&&seconds<=0;setText("ability-status",seconds>0?"Recharging · "+Math.ceil(seconds)+"s":ready?"Ability ready":"Abilities paused");for(const b of panel.querySelectorAll("[data-ability]"))b.disabled=!ready;}
  function playing(){return !migrationWait&&!guestHoldUntil&&!staleInput&&!signalLostAt&&state?.matchPhase==="playing"&&(state.overtime||remainingNow()>0)}
  let playersById=new Map(),previousById=new Map(),capturingPlayer=null,hostBefore=new Map();
@@ -36,14 +36,14 @@
  function clearInput(){audio.stop();keys.clear();const captured=[...pointers.keys()];pointers.clear();for(const b of document.querySelectorAll("[data-key]")){b.classList.remove("held");for(const id of captured)try{if(b.hasPointerCapture(id))b.releasePointerCapture(id)}catch{}}sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
-  launchUntil=scoreUntil=0;announcedRound=-1;
+  launchUntil=scoreUntil=lastAbilityRequest=0;announcedRound=-1;
   clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();removedPeers.clear();roomPolicy={locked:false,spectators:true};moderationSignature="";migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
- let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1;
+ let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1,lastAbilityRequest=0;
  function arcadeFeedback(now){
   const banner=$("launch-banner");if(banner){banner.hidden=!(playing()&&now<launchUntil);if(!banner.hidden)banner.textContent="LIFTOFF!"}
   const score=$("score-feedback");if(score){score.hidden=now>=scoreUntil||state?.matchPhase!=="playing"||!playing();if(!score.hidden)score.textContent="+"+scoreDelta+" POINT"+(scoreDelta===1?"":"S")}
@@ -88,7 +88,7 @@
   migrationCheckpoint={packet:m,receivedAt:performance.now()};
   if(m.nominee===myId)send(hostConn,{t:"migration-ack",seq:m.seq});
  }
- function publish(){if(!world)return;const m=makeSnapshot();accept(m);broadcast(m);distributeCheckpoint(performance.now(),true)}
+ function publish(){if(!world||signalLostAt)return;const m=makeSnapshot();accept(m);broadcast(m);distributeCheckpoint(performance.now(),true)}
  function resetWorld(){
   hostBefore.clear();client.reset();
   const roster=[...world.players.values()];
@@ -96,7 +96,7 @@
   finalResults=[];hostClock.reset();lastTick=performance.now();clearInput();
  }
  function startMatch(){
-  if(!host||!world||migrationWait||reserved.size||(match.settings.mode==="team"&&new Set([...world.players.values()].map(p=>p.team)).size<2)||![...world.players.values()].every(p=>p.ready)||!M.start(match,performance.now(),world.players.size))return;
+  if(!host||!world||migrationWait||signalLostAt||reserved.size||(match.settings.mode==="team"&&new Set([...world.players.values()].map(p=>p.team)).size<2)||![...world.players.values()].every(p=>p.ready)||!M.start(match,performance.now(),world.players.size))return;
   resetWorld();publish();
  }
  function balancedTeam(){const count=[0,0];for(const p of world.players.values())count[p.team===1?1:0]++;return count[0]<=count[1]?0:1}
@@ -126,7 +126,7 @@
    if(p.id!==myId){const b=document.createElement("button");b.textContent="Remove";b.disabled=!!migrationWait;b.setAttribute("aria-label","Remove "+p.name);b.addEventListener("click",()=>removeGuest(p.id));row.append(b)}list.append(row)}
  }
  function returnLobby(){
-  if(!host||!world||!M.lobby(match))return;
+  if(!host||!world||migrationWait||signalLostAt||!M.lobby(match))return;
   resetWorld();publish();
  }
  function updateMatch(now,dt){
@@ -165,7 +165,7 @@
  }
  function clockText(ms){const seconds=Math.max(0,Math.ceil(ms/1000));return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")}
  function remainingNow(){
-  if(!host&&guestHoldUntil&&state)return state.remainingMs;
+  if(!host&&(guestHoldUntil||retryUntil||staleInput)&&state)return state.remainingMs;
   if(host)return M.remaining(match,performance.now());
   if(!state)return M.DURATION;
   if(state.overtime)return 0;
