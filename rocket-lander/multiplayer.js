@@ -19,9 +19,6 @@
  function url(){return location.origin+location.pathname+"?room="+room}
  function controls(){return rocketControls(keys,pointers)}
  function captureFrames(){return state?.settings?.mode==="rush"?45:state?.settings?.mode==="king"?180:E.CONTACT}
- function abilityRemaining(){return Math.max(0,((state?.settings?.abilityReady?.[myId]||0)-(state?.frame||0))/60)}
- function useAbility(type){if(!playing()||!state?.settings?.powers||!localPlayer()||localPlayer().dead||localPlayer().eliminated||abilityRemaining()>0||!["boost","brake","shield"].includes(type))return;if(host){if(E.ability(world,myId,type))publish()}else if(!lastAbilityRequest||performance.now()-lastAbilityRequest>=250){lastAbilityRequest=performance.now();send(hostConn,{t:"ability",ability:type})}}
- function abilityHud(){const panel=$("ability-deck");if(!panel)return;const visible=!!state?.settings?.powers&&state?.matchPhase==="playing"&&!!localPlayer();panel.hidden=!visible;if(!visible)return;const seconds=abilityRemaining(),ready=playing()&&!localPlayer().dead&&!localPlayer().eliminated&&seconds<=0;setText("ability-status",seconds>0?"Recharging · "+Math.ceil(seconds)+"s":ready?"Ability ready":"Abilities paused");for(const b of panel.querySelectorAll("[data-ability]"))b.disabled=!ready;}
  function playing(){return !migrationWait&&!guestHoldUntil&&!staleInput&&!signalLostAt&&state?.matchPhase==="playing"&&(state.overtime||remainingNow()>0)}
  let playersById=new Map(),previousById=new Map(),capturingPlayer=null,hostBefore=new Map();
  function localPlayer(){return playersById.get(myId)}
@@ -36,14 +33,14 @@
  function clearInput(){audio.stop();keys.clear();const captured=[...pointers.keys()];pointers.clear();for(const b of document.querySelectorAll("[data-key]")){b.classList.remove("held");for(const id of captured)try{if(b.hasPointerCapture(id))b.releasePointerCapture(id)}catch{}}sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=practice?"LOCAL":room;$("role").textContent=practice?"Offline practice · CPU opponents":host?"You are hosting · Keep this tab open":"Connected to host";$("copy").hidden=practice;history.replaceState(null,"",practice?location.pathname:"?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
-  launchUntil=scoreUntil=lastAbilityRequest=0;announcedRound=-1;
+  launchUntil=scoreUntil=0;announcedRound=-1;
   clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();removedPeers.clear();roomPolicy={locked:false,spectators:true};moderationSignature="";migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;practice=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
- let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1,lastAbilityRequest=0;
+ let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1;
  function arcadeFeedback(now){
   const banner=$("launch-banner");if(banner){banner.hidden=!(playing()&&now<launchUntil);if(!banner.hidden)banner.textContent="LIFTOFF!"}
   const score=$("score-feedback");if(score){score.hidden=now>=scoreUntil||state?.matchPhase!=="playing"||!playing();if(!score.hidden)score.textContent="+"+scoreDelta+" POINT"+(scoreDelta===1?"":"S")}
@@ -51,7 +48,6 @@
  function accept(m){
   if(!m||m.t!=="state"||!Array.isArray(m.players)||!m.target||!Number.isFinite(m.frame))return;const q=m.players.find(p=>p.id===myId);if((!q&&!m.spectators?.some(p=>p.id===myId))||!Number.isFinite(m.seq)||state&&m.seq<=state.seq)return;
   const changed=!state||state.matchPhase!==m.matchPhase||state.round!==m.round;
-  if(!changed&&m.matchPhase==="playing"&&m.settings?.powers){const a=m.settings.abilityReady?.[myId]||0,b=state.settings?.abilityReady?.[myId]||0;if(a>b||a<b&&a<=m.frame)audio.ability()}
   if(!host&&migrationCheckpoint&&(migrationCheckpoint.packet.match.round!==m.round||migrationCheckpoint.packet.match.phase!==m.matchPhase))migrationCheckpoint=null;
   if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=playersById.get(p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId){own=true;clearInput()}else other=true}if(p.score>old.score){fx.point(p,p.score-old.score);if(p.id===myId){audio.score();scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;}}}if(own||other)audio.explosion(own?1:.5)}
   if(!changed&&m.matchPhase==="playing"&&state.target.id!==m.target.id){perf.capture();fade.start(state.target)}
@@ -68,7 +64,7 @@
   if(phase==="connecting"){saveResume();enter()}
  }
  function makeSnapshot(now=performance.now()){
-  return {...E.snapshot(world),spectators:[...connections.values(),...Array.from(reserved.values(),r=>r.c)].filter(c=>c.spectator).map(c=>({id:c.peer,name:c.name})),settings:{...match.settings,locked:roomPolicy.locked,spectatorsAllowed:roomPolicy.spectators,...(match.settings.powers?{abilityReady:Object.fromEntries([...world.players.values()].map(p=>[p.id,p.abilityReady||0])),powerOrb:world.powerOrb}:{})},overtime:match.overtime,reason:match.reason,seq:++sequence,round:match.round,matchPhase:match.phase,remainingMs:M.remaining(match,now),results:match.phase==="finished"?finalResults:[]};
+  return {...E.snapshot(world),spectators:[...connections.values(),...Array.from(reserved.values(),r=>r.c)].filter(c=>c.spectator).map(c=>({id:c.peer,name:c.name})),settings:{...match.settings,locked:roomPolicy.locked,spectatorsAllowed:roomPolicy.spectators},overtime:match.overtime,reason:match.reason,seq:++sequence,round:match.round,matchPhase:match.phase,remainingMs:M.remaining(match,now),results:match.phase==="finished"?finalResults:[]};
  }
  // Keep a bounded, independent recovery checkpoint on each capable guest.
  function distributeCheckpoint(now=performance.now(),force=false){
@@ -154,7 +150,7 @@
   for(const c of connections.values())if(!c.spectator&&performance.now()-(c.lastInputAt||0)>INPUT_TIMEOUT&&!c.inputExpired){E.input(world,c.peer,{});c.inputExpired=true}
   hostClock.advance(before==="playing"?dt:0,()=>{
    hostBefore.clear();for(const p of world.players.values())if(!p.dead)hostBefore.set(p.id,{x:p.x,y:p.y,a:p.a});
-   E.driveBots(world,match.settings.botDifficulty,match.settings.powers);E.step(world,match.settings.powers);
+   E.driveBots(world,match.settings.botDifficulty);E.step(world);
    if(match.settings.mode==="race"||match.settings.mode==="survival"||match.overtime){M.advance(match,now,[...world.players.values()]);if(match.phase==="finished")finishMatch()}
   },()=>match.phase==="playing");
  }
@@ -176,7 +172,7 @@
  }
  function changeSettings(){
   if(!host||migrationWait||signalLostAt||match.phase!=="lobby")return;
-  match.settings=M.settings({mode:$("mode-select").value,minutes:$("duration-select").value,arena:$("arena-select").value,powers:$("powers-select")?.checked===true,botDifficulty:$("bot-difficulty").value,practice});
+  match.settings=M.settings({mode:$("mode-select").value,minutes:$("duration-select").value,arena:$("arena-select").value,botDifficulty:$("bot-difficulty").value,practice});
   resetWorld();
   publish()
  }
@@ -265,7 +261,7 @@
      if(!c.spectator&&!E.add(world,c.peer,n,undefined,undefined,balancedTeam())){send(c,{t:"error",message:"Unable to join."});setTimeout(()=>c.close(),500);return}
      c.resume=typeof m.resume==="string"&&/^[a-f0-9]{32}$/.test(m.resume)?m.resume:"";}
      c.migration=m.migration===1;c.makeWireEncoder=m.wire===8?RocketWire.safeEncoder:m.wire===6?RocketWire.binaryEncoder:m.wire===5?RocketWire.streamEncoder:null;c.wireEncoder=c.makeWireEncoder?c.makeWireEncoder():null;c.joined=true;c.lastInputAt=performance.now();c.inputExpired=false;clearTimeout(timer);connections.set(c.peer,c);if(migrated){send(c,{t:"migration-resumed",room,epoch:migrationEpoch});send(c,{t:"migration-status",room,epoch:migrationEpoch,waiting:!!migrationWait})}publish();
-    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="ability"&&match.settings.powers&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){if(E.ability(world,c.peer,m.ability))publish()}else if(m.t==="input"&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"&&!migrationWait&&!signalLostAt){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name,undefined,undefined,balancedTeam())){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
+    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="input"&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"&&!migrationWait&&!signalLostAt){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name,undefined,undefined,balancedTeam())){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
    });
    function disconnected(){clearTimeout(timer);if(session!==token||connections.get(c.peer)!==c)return;connections.delete(c.peer);if(world){E.input(world,c.peer,{});if(c.resume){reserved.set(c.peer,{c,until:performance.now()+RECONNECT_MS});}else E.remove(world,c.peer);publish()}}
    c.on("close",disconnected);c.on("error",disconnected);
@@ -338,7 +334,7 @@
  }
  function syncFlightControls(){const p=localPlayer(),active=phase==="game"&&playing()&&!!p&&!p.dead&&!p.eliminated;$("game").classList.toggle("flight-active",phase==="game"&&state?.matchPhase==="playing"&&!!p);if(!active&&(keys.size||pointers.size))clearInput();for(const b of document.querySelectorAll(".mobile-flight [data-key]"))if(b.disabled===!!active)b.disabled=!active;}
  function hud(){
-  syncFlightControls();moderationHud();arcadeFeedback(performance.now());abilityHud();
+  syncFlightControls();moderationHud();arcadeFeedback(performance.now());
   if(!state){recoveryHud(performance.now());return;}
   const p=localPlayer();
   $("game").classList.toggle("spectator-view",!p);
@@ -363,7 +359,6 @@
   const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/captureFrames();
   g.save();g.translate(fx.offset(),fx.offset());
   fade.draw(g);RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
-  const orb=state.settings?.powerOrb;if(state.settings?.powers&&orb&&Number.isFinite(orb.x)&&Number.isFinite(orb.y)){g.save();g.translate(orb.x,orb.y);g.fillStyle="#132b3a";g.strokeStyle="#9fffe0";g.lineWidth=2;g.beginPath();g.arc(0,0,13,0,Math.PI*2);g.fill();g.stroke();g.fillStyle="#9fffe0";g.beginPath();g.moveTo(2,-9);g.lineTo(-6,2);g.lineTo(0,2);g.lineTo(-2,9);g.lineTo(7,-3);g.lineTo(1,-3);g.closePath();g.fill();g.restore()}
   const mix=state.matchPhase==="lobby"?1:host?hostClock.alpha:Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
   const altitude=[],input=controls(),active=playing(),buffered=!host&&active?remote.sample(now):null;
   for(const q of state.players){
@@ -407,13 +402,12 @@
   }else audio.stop();perf.finish(now,rtt,!host&&perf.enabled&&state?.matchPhase==="playing"?()=>arrival.summary(now):null);requestAnimationFrame(frame)
  }
  $("lobby-settings").addEventListener("focusout",()=>lobbyUI.invalidate());
- $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("powers-select")?.addEventListener("change",changeSettings);for(const b of document.querySelectorAll("[data-ability]"))b.addEventListener("click",()=>{useAbility(b.dataset.ability);$("field").focus({preventScroll:true})});$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("skin-select").addEventListener("change",()=>changeCosmetic("skin","skin-select"));$("trail-select").addEventListener("change",()=>changeCosmetic("trail","trail-select"));
+ $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("skin-select").addEventListener("change",()=>changeCosmetic("skin","skin-select"));$("trail-select").addEventListener("change",()=>changeCosmetic("trail","trail-select"));
  $("start-match").addEventListener("click",startMatch);$("rematch").addEventListener("click",returnLobby);
  $("room-lock")?.addEventListener("change",e=>{if(host&&world){roomPolicy.locked=e.target.checked;publish()}});$("room-spectators")?.addEventListener("change",e=>{if(host&&world){roomPolicy.spectators=e.target.checked;publish()}});$("cancel-match")?.addEventListener("click",cancelMatch);
  $("practice").addEventListener("click",practiceRoom);$("bot-count").addEventListener("change",e=>setBots(e.target.value));$("bot-difficulty").addEventListener("change",changeSettings);$("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>{if(host){for(const c of connections.values())send(c,{t:"room-closed"});leave(practice?"Practice ended.":"You ended the room.")}else{send(hostConn,{t:"leave"});leave("You left the room.")}});
  $("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(url());$("copy").textContent="Copied!";setTimeout(()=>$("copy").textContent="Copy invite link",1800)}catch{window.prompt("Copy invite link",url())}});
  $("code").addEventListener("keydown",e=>{if(e.key==="Enter")join()});
- addEventListener("keydown",e=>{if(!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!["SELECT","INPUT","TEXTAREA","BUTTON"].includes(e.target?.tagName)&&phase==="game"&&state?.settings?.powers&&playing()&&["1","2","3"].includes(e.key)){e.preventDefault();useAbility({1:"boost",2:"brake",3:"shield"}[e.key])}});
  addEventListener("keydown",e=>{if(phase!=="game"||staleInput||!playing()||!localPlayer()||localPlayer().dead||["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName)||e.altKey||e.ctrlKey||e.metaKey||!Object.hasOwn(keymap,e.key))return;e.preventDefault();if(keys.has(keymap[e.key]))return;keys.add(keymap[e.key]);sendInput()});
  addEventListener("keyup",e=>{if(Object.hasOwn(keymap,e.key)){keys.delete(keymap[e.key]);sendInput()}});
  addEventListener("blur",clearInput);addEventListener("pagehide",clearInput);screen.orientation?.addEventListener?.("change",clearInput);document.addEventListener("visibilitychange",()=>{if(document.hidden)clearInput()});
