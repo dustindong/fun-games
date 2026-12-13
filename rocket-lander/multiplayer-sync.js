@@ -1,7 +1,7 @@
 /* Peer transport and local prediction; host remains authoritative. */
 function rocketPeerTransport(connections,perf){
  function send(c,m){if(c?.open){try{c.send(m);perf.packet(m)}catch{}}}
- function broadcast(m){const packet=RocketWire.pack(m);for(const c of connections.values())if(c.joined&&(c.dataChannel?.bufferedAmount||0)<4096)send(c,packet)}
+ function broadcast(m){const packet=RocketWire.pack(m);for(const c of connections.values())if(c.joined&&(c.dataChannel?.bufferedAmount||0)<4096)send(c,c.wireEncoder?c.wireEncoder.pack(m):packet)}
  return {send,broadcast};
 }
 function rocketClientPrediction(E){
