@@ -37,24 +37,50 @@
   }
   return {prepare,ctx};
  }
- // Clean Neon: orthographic-style beveled deck inspired by the concept board.
- // The lit top edge remains the exact contact plane; the body is solid.
+ // Actual raster artwork extracted from the approved platform and rocket concepts.
+ // One small transparent WebP atlas, loaded once; gameplay geometry remains unchanged.
+ const atlas=new Image(),tinted=new Map();
+ let atlasState="loading";
+ atlas.onload=()=>{atlasState=atlas.naturalWidth===384&&atlas.naturalHeight===122?"ready":"failed"};
+ atlas.onerror=()=>{atlasState="failed"};
+ atlas.src="rocket-sprite-atlas.webp?v=1";
+ const spriteState=()=>atlasState;
+ const spriteOrder=["classic","delta","retro","mint","comet","star"];
+ function hullSprite(skin,color){
+  if(atlasState!=="ready"||!["classic","delta"].includes(skin)||!/^#[0-9a-f]{6}$/i.test(color))return null;
+  const key=skin+":"+color;if(tinted.has(key))return tinted.get(key);
+  // Preserve the original metallic shading while recoloring saturated blue accents.
+  // Cache each variant once, never read pixels in the game loop again.
+  try{
+   const c=document.createElement("canvas");c.width=64;c.height=88;
+   const g=c.getContext("2d",{willReadFrequently:true});
+   g.drawImage(atlas,spriteOrder.indexOf(skin)*64,0,64,88,0,0,64,88);
+   const data=g.getImageData(0,0,64,88),d=data.data;
+   const target=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+   for(let i=0;i<d.length;i+=4){
+    if(!d[i+3])continue;
+    const r=d[i],green=d[i+1],blue=d[i+2],saturation=Math.max(0,Math.min(1,(blue-r-18)/65));
+    if(saturation===0||blue<green-6)continue;
+    const max=Math.max(r,green,blue),light=max/255,shade=light*.95;
+    for(let j=0;j<3;j++)d[i+j]=Math.round(d[i+j]*(1-saturation)+Math.min(255,target[j]*shade+max*.07)*saturation);
+   }
+   g.putImageData(data,0,0);
+   if(tinted.size>=16)tinted.delete(tinted.keys().next().value);
+   tinted.set(key,c);return c;
+  }catch{return null}
+ }
  function platform(ctx,p,color,progress=0){
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
   const x=p.x-p.w/2,y=p.y,w=p.w,h=10.4,capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
-  ctx.save();ctx.translate(x,y);ctx.scale(w/60,1);
-  function poly(points,fill,stroke,line=.5){ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke()}}
-  // A shallow top panel in perspective with a thick, luminous front fascia.
-  ctx.fillStyle="#1c9cff0e";ctx.fillRect(-3,-2,66,14);
-  ctx.fillStyle="#10243e";ctx.fillRect(0,0,60,h);
-  poly([[0,1],[60,1],[60,8],[57,10.4],[3,10.4],[0,8]],"#092242","#268dff");
-  poly([[0,5],[60,5],[60,8],[57,9.2],[3,9.2],[0,8]],"#1558a5",null);
-  poly([[0,5],[6,0],[54,0],[60,5],[56,6],[4,6]],"#2a3854","#53cfff",.8);
-  poly([[4,4.8],[8,.8],[52,.8],[56,4.8],[53,5.2],[7,5.2]],"#1b2943","#435e83",.35);
-  ctx.strokeStyle="#62769a80";ctx.lineWidth=.35;ctx.beginPath();ctx.moveTo(21,1);ctx.lineTo(19,4.8);ctx.moveTo(39,1);ctx.lineTo(41,4.8);ctx.stroke();
-  poly([[0,5],[4,6],[56,6],[60,5],[60,7],[56,8],[4,8],[0,7]],"#24a9ff",null);
-  ctx.strokeStyle="#c5faff";ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(0,5.5);ctx.lineTo(4,6.8);ctx.lineTo(56,6.8);ctx.lineTo(60,5.5);ctx.stroke();
-  if(capture>0){ctx.fillStyle="#091426";ctx.fillRect(4,h+4,52,4);ctx.strokeStyle="#659bc4";ctx.lineWidth=.6;ctx.strokeRect(4.3,h+4.3,51.4,3.4);ctx.fillStyle=color;ctx.fillRect(5,h+5,50*capture,2)}
+  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  if(atlasState==="ready")ctx.drawImage(atlas,0,88,172,34,x,y,w,h);
+  else{ctx.fillStyle="#263f60";ctx.fillRect(x,y,w,h);ctx.fillStyle="#66deff";ctx.fillRect(x,y,w,1.5)}
+  if(capture>0){
+   const margin=w/15,bw=w-2*margin,by=y+h+4;
+   ctx.fillStyle="#091426";ctx.fillRect(x+margin,by,bw,4);
+   ctx.strokeStyle="#659bc4";ctx.lineWidth=.6;ctx.strokeRect(x+margin+.3,by+.3,bw-.6,3.4);
+   ctx.fillStyle=color;ctx.fillRect(x+margin+1,by+1,Math.max(0,bw-2)*capture,2);
+  }
   ctx.restore();
  }
  const cosmeticMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -73,15 +99,18 @@
    if(trail==="fire"||trail==="plasma"){g.fillStyle=effect.core;g.beginPath();g.moveTo(-2,12);g.lineTo(0,length-6);g.lineTo(2,12);g.fill()}
   }
   if(steer){g.fillStyle="#ffba78";g.beginPath();g.moveTo(steer*7,-8);g.lineTo(steer*15,-7);g.lineTo(steer*7,-3);g.fill()}
-  const accent=retro?retro.main:color;
-  g.fillStyle=accent;g.beginPath();g.moveTo(-7,1);g.lineTo(-13,16);g.lineTo(-5,13);g.moveTo(7,1);g.lineTo(13,16);g.lineTo(5,13);g.fill();
-  const shell=g.createLinearGradient(-10,0,10,0);shell.addColorStop(0,retro?retro.main:"#819ab4");shell.addColorStop(.48,retro?retro.body:"#f4f9ff");shell.addColorStop(1,retro?retro.body:"#a8bfd3");g.fillStyle=shell;g.strokeStyle=accent;g.lineWidth=2;g.beginPath();g.moveTo(0,-19);
-  if(skin==="delta"){g.lineTo(11,12);g.lineTo(-11,12)}else{g.quadraticCurveTo(12,-7,8,10);g.lineTo(-8,10);g.quadraticCurveTo(-12,-7,0,-19)}g.closePath();g.fill();g.stroke();
-  if(retro){g.save();g.clip();g.fillStyle=accent;g.fillRect(-10,-20,20,9);g.fillRect(-10,4,20,2.5);
-   if(retro.mark==="checker"){for(let i=0;i<6;i++)for(let j=0;j<2;j++)if((i+j)%2===0)g.fillRect(-9+i*3,3+j*2,3,2)}
-   if(retro.mark==="star"){g.fillStyle="#ffd875";g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?2:4;const x=Math.cos(a)*r,y=4+Math.sin(a)*r;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath();g.fill()}
-   g.restore()}
-  g.fillStyle="#20334c";g.beginPath();g.arc(0,-5,4.8,0,Math.PI*2);g.fill();g.fillStyle=retro?"#9ae0f9":color;g.beginPath();g.arc(-.6,-5.7,3.1,0,Math.PI*2);g.fill();g.restore()
+  if(atlasState==="ready"){
+   // The existing transform uses .35 x .4; destination keeps the original 9.6 x 14.4 world-unit hull.
+   // Align the nozzle to the existing animated thrust origin and rotate with the physical body.
+   g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";
+   const sprite=hullSprite(skin,color);
+   if(sprite)g.drawImage(sprite,-13.714,-19.5,27.428,36);
+   else g.drawImage(atlas,spriteOrder.indexOf(skin)*64,0,64,88,-13.714,-19.5,27.428,36);
+  }else{
+   // Minimal compatibility fallback only while the image loads or if the asset fails.
+   g.fillStyle=retro?retro.main:color;g.fillRect(-6,-10,12,20);g.fillStyle="#e7edf4";g.beginPath();g.moveTo(0,-19);g.lineTo(7,-8);g.lineTo(-7,-8);g.closePath();g.fill();
+  }
+  g.restore();
  }
- window.RocketRender={create,dimensions,platform,rocket};
+ window.RocketRender={create,dimensions,platform,rocket,spriteState};
 })();
