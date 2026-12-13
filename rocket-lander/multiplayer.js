@@ -53,7 +53,7 @@
   const changed=!state||state.matchPhase!==m.matchPhase||state.round!==m.round;
   if(!changed&&m.matchPhase==="playing"&&m.settings?.powers){const a=m.settings.abilityReady?.[myId]||0,b=state.settings?.abilityReady?.[myId]||0;if(a>b||a<b&&a<=m.frame)audio.ability()}
   if(!host&&migrationCheckpoint&&(migrationCheckpoint.packet.match.round!==m.round||migrationCheckpoint.packet.match.phase!==m.matchPhase))migrationCheckpoint=null;
-  if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=playersById.get(p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId)own=true;else other=true}if(p.score>old.score){fx.point(p,p.score-old.score);if(p.id===myId){audio.score();scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;}}}if(own||other)audio.explosion(own?1:.5)}
+  if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=playersById.get(p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId){own=true;clearInput()}else other=true}if(p.score>old.score){fx.point(p,p.score-old.score);if(p.id===myId){audio.score();scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;}}}if(own||other)audio.explosion(own?1:.5)}
   if(!changed&&m.matchPhase==="playing"&&state.target.id!==m.target.id){perf.capture();fade.start(state.target)}
   if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing"&&state?.matchPhase==="countdown"&&announcedRound!==m.round){announcedRound=m.round;launchUntil=performance.now()+950;audio.countdown(true)}}
   previous=changed?null:state;previousById=changed?new Map():playersById;
@@ -72,7 +72,7 @@
  }
  // Keep a bounded, independent recovery checkpoint on each capable guest.
  function distributeCheckpoint(now=performance.now(),force=false){
-  if(!host||!world||typeof E.checkpoint!=="function"||(!force&&now-lastCheckpointAt<1000))return;
+  if(!host||!world||migrationWait||signalLostAt||typeof E.checkpoint!=="function"||(!force&&now-lastCheckpointAt<1000))return;
   lastCheckpointAt=now;
   const recipients=[...connections.values()].filter(c=>c.joined&&c.open&&c.migration&&c.proof&&!c.spectator&&backlog(c)<2048);
   if(!recipients.length)return;
@@ -158,7 +158,7 @@
   if(type==="trail"&&RocketCosmetics.trailIds.includes(value))p.trailStyle=value;
  }
  function changeSettings(){
-  if(!host||match.phase!=="lobby")return;
+  if(!host||migrationWait||signalLostAt||match.phase!=="lobby")return;
   match.settings=M.settings({mode:$("mode-select").value,minutes:$("duration-select").value,arena:$("arena-select").value,powers:$("powers-select")?.checked===true});
   resetWorld();
   publish()
@@ -247,7 +247,7 @@
      if(!c.spectator&&!E.add(world,c.peer,n,undefined,undefined,balancedTeam())){send(c,{t:"error",message:"Unable to join."});setTimeout(()=>c.close(),500);return}
      c.resume=typeof m.resume==="string"&&/^[a-f0-9]{32}$/.test(m.resume)?m.resume:"";}
      c.migration=m.migration===1;c.makeWireEncoder=m.wire===8?RocketWire.safeEncoder:m.wire===6?RocketWire.binaryEncoder:m.wire===5?RocketWire.streamEncoder:null;c.wireEncoder=c.makeWireEncoder?c.makeWireEncoder():null;c.joined=true;c.lastInputAt=performance.now();c.inputExpired=false;clearTimeout(timer);connections.set(c.peer,c);if(migrated){send(c,{t:"migration-resumed",room,epoch:migrationEpoch});send(c,{t:"migration-status",room,epoch:migrationEpoch,waiting:!!migrationWait})}publish();
-    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="ability"&&match.settings.powers&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){if(E.ability(world,c.peer,m.ability))publish()}else if(m.t==="input"&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name,undefined,undefined,balancedTeam())){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
+    }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="ability"&&match.settings.powers&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){if(E.ability(world,c.peer,m.ability))publish()}else if(m.t==="input"&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"&&!migrationWait&&!signalLostAt){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name,undefined,undefined,balancedTeam())){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
    });
    function disconnected(){clearTimeout(timer);if(session!==token||connections.get(c.peer)!==c)return;connections.delete(c.peer);if(world){E.input(world,c.peer,{});if(c.resume){reserved.set(c.peer,{c,until:performance.now()+RECONNECT_MS});}else E.remove(world,c.peer);publish()}}
    c.on("close",disconnected);c.on("error",disconnected);
@@ -265,8 +265,8 @@
    conn.on("data",m=>{if(session!==token||hostConn!==conn)return;perf.packet(m);if(m?.t==="migration-status"&&m.room===room&&m.epoch===migrationEpoch){const was=guestHoldUntil;guestHoldUntil=m.waiting?performance.now()+12000:0;if(guestHoldUntil&&!was)clearInput();if(was&&!guestHoldUntil)recoveryBannerUntil=performance.now()+4000;return}if(m?.t==="migration-resumed"&&m.room===room&&Number.isSafeInteger(m.epoch)&&m.epoch>migrationEpoch){migrationEpoch=m.epoch;recoveryBannerUntil=performance.now()+4000;state=null;previous=null;playersById.clear();previousById.clear();client.reset();remote.reset();migrationCheckpoint=null;return}if(m?.t==="migration-checkpoint"){receiveCheckpoint(m);return}if(m?.t==="room-closed"){leave("The host ended the room. Create or join another room.");return}if(m&&m.t==="error"){leave(String(m.message||"Unable to join."));return}if(m?.t==="pong"&&Number.isFinite(m.time)){const sample=performance.now()-m.time;if(sample>=0&&sample<5000)rtt=rtt===null?sample:rtt*.75+sample*.25;return}accept(wireDecoder.unpack(m))});
    function retry(){if(session!==token||hostConn!==conn)return;if(phase!=="game"){leave("Connection to the host was lost.");return}hostConn=null;staleInput=true;clearInput();client.reset();remote.reset();if(!retryUntil)retryUntil=performance.now()+RECONNECT_MS;retryAt=performance.now()+1000;try{conn.close()}catch{}}
    conn.on("close",retry);conn.on("error",retry);
-  };peer.on("open",id=>{if(session!==token)return;myId=id;if(!hostConn&&(!retryUntil||performance.now()<retryUntil))guestConnect()});
-  peer.on("error",e=>{if(session===token){if(phase==="connecting")leave("Unable to join ("+(e.type||"network error")+"). Check the room code.");else $("connection").textContent="Signaling connection interrupted."}});
+  };const joiningPeer=peer;peer.on("open",id=>{if(session!==token||host||peer!==joiningPeer)return;myId=id;if(!hostConn&&(!retryUntil||performance.now()<retryUntil))guestConnect?.()});
+  peer.on("error",e=>{if(session===token&&!host&&peer===joiningPeer){if(phase==="connecting")leave("Unable to join ("+(e.type||"network error")+"). Check the room code.");else $("connection").textContent="Signaling connection interrupted."}});
  }
  // Claim the existing room address through PeerJS; never promote before it is granted.
  function attemptTakeover(now){
@@ -318,7 +318,7 @@
   const banner=$("recovery-banner");if(banner){banner.hidden=!!title||now>=recoveryBannerUntil;setText("recovery-banner",host?"Room recovered · You are the host":"Room recovered · Connected to the new host")}
   const matchOverlay=$("match-overlay");if(title&&matchOverlay)matchOverlay.hidden=true;
  }
- function syncFlightControls(){const active=phase==="game"&&playing()&&!!localPlayer()&&!localPlayer().dead&&!localPlayer().eliminated;$("game").classList.toggle("flight-active",!!active);for(const b of document.querySelectorAll(".mobile-flight [data-key]"))b.disabled=!active;}
+ function syncFlightControls(){const p=localPlayer(),active=phase==="game"&&playing()&&!!p&&!p.dead&&!p.eliminated;$("game").classList.toggle("flight-active",phase==="game"&&state?.matchPhase==="playing"&&!!p);if(!active&&(keys.size||pointers.size))clearInput();for(const b of document.querySelectorAll(".mobile-flight [data-key]"))if(b.disabled===!!active)b.disabled=!active;}
  function hud(){
   syncFlightControls();moderationHud();arcadeFeedback(performance.now());abilityHud();
   if(!state){recoveryHud(performance.now());return;}
@@ -367,18 +367,18 @@
  }
  function frame(now){
   perf.begin(now);let t=perf.mark();
-  const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
-  audio.music(phase!=="game"?"":state?.matchPhase==="finished"?"":state?.matchPhase==="playing"?(state.overtime||remainingNow()<=30000?"urgent":"match"):"lobby");
+  const elapsed=Math.max(0,now-lastTick),dt=Math.min(.1,elapsed/1000);lastTick=now;
+  audio.music(phase!=="game"||staleInput||migrationWait||guestHoldUntil||signalLostAt?"":state?.matchPhase==="finished"?"":state?.matchPhase==="playing"?(state.overtime||remainingNow()<=30000?"urgent":"match"):"lobby");
   if(phase==="game"){
    if(host&&peer?.disconnected){if(!signalLostAt)signalLostAt=now;if(now-signalLostAt>15000){leave("Room signaling was lost. This host can no longer continue.");requestAnimationFrame(frame);return}}else signalLostAt=0;
    if(peer?.disconnected&&!peer.destroyed&&now-signalRetry>5000){signalRetry=now;try{peer.reconnect()}catch{}}
    if(host&&world){
     for(const [id,r] of reserved)if(now>=r.until){reserved.delete(id);expired.add(id);if(expired.size>256)expired.delete(expired.values().next().value);E.remove(world,id);publish()}
     if(migrationWait&&(now>=migrationWait||!migratedSlots.size)){for(const id of migratedSlots)E.remove(world,id);migratedSlots.clear();migrationProofs.clear();migrationWait=0;hostClock.reset();recoveryBannerUntil=now+4000;for(const c of connections.values())send(c,{t:"migration-status",room,epoch:migrationEpoch,waiting:false});publish()}
-    if(!migrationWait||!migratedSlots.size){if(migrationWait){migrationWait=0;hostClock.reset()}if(peer?.open&&!peer.disconnected&&!peer.destroyed)updateMatch(performance.now(),dt)}else if(match.phase==="playing"&&!match.overtime)match.endAt+=dt*1000;else if(match.phase==="countdown"){match.startAt+=dt*1000;match.endAt+=dt*1000}perf.endSection("simulation",t);t=perf.mark();
-    const due=now-lastBroadcast>=(match.phase==="playing"?30:150);
+    if(!migrationWait&&peer?.open&&!peer.disconnected&&!peer.destroyed){updateMatch(performance.now(),dt)}else{hostClock.reset();if(match.phase==="playing"&&!match.overtime)match.endAt+=elapsed;else if(match.phase==="countdown"){match.startAt+=elapsed;match.endAt+=elapsed}}perf.endSection("simulation",t);t=perf.mark();
+    const due=!signalLostAt&&now-lastBroadcast>=(match.phase==="playing"?30:150);
     // Keep the same network cadence, but skip duplicate local snapshots on high-refresh displays.
-    if(due||(match.phase==="playing"&&world.frame!==state?.frame)){
+    if(due||(!signalLostAt&&match.phase==="playing"&&world.frame!==state?.frame)){
      const snapshot=makeSnapshot();accept(snapshot);if(due){lastBroadcast=now;broadcast(snapshot);distributeCheckpoint(now)}
     }
     perf.endSection("network",t);
