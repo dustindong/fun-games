@@ -1,9 +1,9 @@
 (function game(){
- const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v14-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
+ const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v15-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
- const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),{send,broadcast}=rocketPeerTransport(connections,perf);
+ const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),remote=rocketRemoteBuffer(E.STEP),{send,broadcast}=rocketPeerTransport(connections,perf);
  let sceneKey="",lobbySceneKey="";
  let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",rtt=null,lastPing=0,match=M.make(),finalResults=[],sequence=0,matchSignature="",rankKey="",rankedCache=[];
  function notice(t){$("notice").textContent=t}
@@ -29,7 +29,7 @@
   session++;clearTimeout(pending);clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
-  peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
+  peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
  function accept(m){
@@ -43,8 +43,9 @@
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
   state=m;receivedAt=performance.now();
   lobbySceneKey=m.matchPhase==="lobby"?JSON.stringify([m.settings.arena,m.target,m.players.map(q=>[q.id,q.x,q.y,q.a,q.skin,q.name,q.color,q.dead])]):"";
-  if(changed){arrival.reset();clearInput();client.reset();hostBefore.clear();sceneKey="";rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
+  if(changed){arrival.reset();remote.reset();clearInput();client.reset();hostBefore.clear();sceneKey="";rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
   if(!host&&m.matchPhase==="playing"){if(perf.enabled)arrival.record(m.frame,receivedAt);else arrival.reset()}
+  if(!host&&m.matchPhase==="playing")remote.push(m,receivedAt);
   if(!host&&q&&m.matchPhase==="playing"){const t=perf.mark();try{client.reconcile(q,previousById.get(myId),m.target,receivedAt,m.settings,m.gravity,m.boost,rtt)}catch(e){client.reset();console.warn("Local prediction unavailable",e)}perf.endSection("network",t)}
   if(phase==="connecting")enter()
  }
@@ -165,7 +166,7 @@
   pending=setTimeout(()=>{if(session===token&&phase==="connecting")leave("Could not reach that room. Check the code and try again.")},15000);
   peer.on("open",id=>{if(session!==token)return;myId=id;hostConn=peer.connect(prefix+room.toLowerCase(),{reliable:true});
    hostConn.on("open",()=>{if(session===token)send(hostConn,{t:"join",name:n,watch:$("watch-only").checked})});
-   hostConn.on("data",m=>{if(session!==token)return;perf.packet(m);if(m&&m.t==="error"){leave(String(m.message||"Unable to join."));return}if(m?.t==="pong"&&Number.isFinite(m.time)){const sample=performance.now()-m.time;if(sample>=0&&sample<5000)rtt=rtt===null?sample:rtt*.75+sample*.25;return}accept(m)});
+   hostConn.on("data",m=>{if(session!==token)return;perf.packet(m);if(m&&m.t==="error"){leave(String(m.message||"Unable to join."));return}if(m?.t==="pong"&&Number.isFinite(m.time)){const sample=performance.now()-m.time;if(sample>=0&&sample<5000)rtt=rtt===null?sample:rtt*.75+sample*.25;return}accept(RocketWire.unpack(m))});
    hostConn.on("close",()=>{if(session===token)leave("The host disconnected. Create or join another room.")});
    hostConn.on("error",()=>{if(session===token)leave("Connection to the host was lost.")});
   });
@@ -213,11 +214,11 @@
   g.save();g.translate(fx.offset(),fx.offset());
   fade.draw(g);RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
   const mix=state.matchPhase==="lobby"?1:host?hostClock.alpha:Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
-  const altitude=[],input=controls(),active=playing();
+  const altitude=[],input=controls(),active=playing(),buffered=!host&&active?remote.sample(now):null;
   for(const q of state.players){
    if(q.dead)continue;const prior=host?hostBefore.get(q.id):previousById.get(q.id),old=prior&&!prior.dead?prior:undefined;
    const lerp=old&&Math.hypot(wrapDiff(q.x,old.x),q.y-old.y)<150;
-   const pose=lerp?rocketRenderPose(old,q,mix,arena):q;
+   const pose=buffered?buffered.pose(q.id,q,arena):lerp?rocketRenderPose(old,q,mix,arena):q;
    let px=pose.x,py=pose.y,angle=pose.a;
    const own=!host&&q.id===myId&&client.active;
    if(own){const p=client.pose(arena);px=p.x;py=p.y;angle=p.a}
