@@ -27,8 +27,7 @@ const RocketCosmetics=(()=>{
   canvas.dataset.previewKey=key;canvas.dataset.previewAt=String(now);
   const g=canvas.getContext("2d");if(!g)return;
   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,canvas.width,canvas.height);
-  g.fillStyle="#0b1525";g.fillRect(0,0,canvas.width,canvas.height);
-  g.fillStyle="#49617d";for(let i=0;i<13;i++)g.fillRect((17+i*53)%canvas.width,(9+i*29)%canvas.height,1.5,1.5);
+  RocketRender.previewBackground(g,canvas.width,canvas.height);
   g.save();g.translate(canvas.width/2,canvas.height*.30);g.scale(10/3,10/3);
   RocketRender.rocket(g,color,skin(skinId),true,0,trail(trailId),reduced?0:now);
   g.restore();

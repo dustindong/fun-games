@@ -43,7 +43,7 @@
  function draw(){
  if(!render.prepare(arenaId))return;
  if(s.old)platform(s.old,true);else platform(s.target,false);
- for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r*.5,0,Math.PI*2);g.fill()}g.globalAlpha=1;
+ for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.fillRect(Math.round(p.x-p.r*.5),Math.round(p.y-p.r*.5),Math.max(1,Math.round(p.r)),Math.max(1,Math.round(p.r)))}g.globalAlpha=1;
  if(mode!=="crashed"&&s.y<0){rocketAltitude(g,W,[{x:s.x,y:s.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){for(const dx of [-(s.arena.right-s.arena.left),0,s.arena.right-s.arena.left].filter(dx=>dx===0||s.x+dx>=s.arena.left-12&&s.x+dx<=s.arena.right+12)){g.save();g.translate(s.x+dx,s.y);g.rotate(s.a);
  RocketRender.rocket(g,"#72aae8",skin,mode==="play"&&s.thrust,mode==="play"?(s.right?-1:s.left?1:0):0,trail);g.restore()}}
  }
