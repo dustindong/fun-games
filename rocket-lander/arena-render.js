@@ -2,11 +2,13 @@
 (function(){
  function dimensions(width,height,dpr){
   if(!(width>0&&height>0))return null;
-  const ratio=Math.min(Math.max(1,dpr||1),Math.sqrt(8000000/(width*height)));
+  // Pixel art does not need a native Retina-sized backing store.
+  const ratio=Math.min(Math.max(1,dpr||1),1.5,Math.sqrt(1600000/(width*height)));
   return {width:Math.max(1,Math.round(width*ratio)),height:Math.max(1,Math.round(height*ratio))};
  }
  function create(canvas,W,H,FLOOR){
-  const ctx=canvas.getContext("2d"),background=document.createElement("canvas"),bg=background.getContext("2d");
+  const ctx=canvas.getContext("2d"),background=document.createElement("canvas"),bg=background.getContext("2d",{alpha:false});
+  background.className="arena-backdrop";background.setAttribute("aria-hidden","true");canvas.before(background);
   let dirty=true,lastDpr=0,lastArena="",lastArt="";
   const invalidate=()=>{dirty=true};
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(invalidate).observe(canvas);
@@ -27,9 +29,9 @@
    const dpr=window.devicePixelRatio||1,arena=RocketArenas.get(id);
    if(dirty||lastDpr!==dpr){const rect=canvas.getBoundingClientRect(),size=dimensions(rect.width,rect.height,dpr);if(!size)return false;dirty=false;lastDpr=dpr;if(canvas.width!==size.width||canvas.height!==size.height){canvas.width=size.width;canvas.height=size.height}}
    const sx=canvas.width/W,sy=canvas.height/H;
-   const art=spriteState();
+   const art=atlasState+":"+backdropState;
    if(background.width!==canvas.width||background.height!==canvas.height||lastArena!==id||lastArt!==art){background.width=canvas.width;background.height=canvas.height;bg.setTransform(sx,0,0,sy,0,0);paint(arena,id);lastArena=id;lastArt=art}
-   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;ctx.drawImage(background,0,0);ctx.setTransform(sx,0,0,sy,0,0);
+   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.setTransform(sx,0,0,sy,0,0);
    return true;
   }
   return {prepare,ctx};
