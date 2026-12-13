@@ -90,15 +90,15 @@
  }
  function platform(ctx,p,color,progress=0){
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
-  const x=p.x-p.w/2,y=p.y,w=p.w,h=10.4,capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
+  const x=p.x-p.w/2,y=p.y,w=p.w,h=13,capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   if(atlasState==="ready")ctx.drawImage(atlas,0,88,172,34,x,y,w,h);
-  else{ctx.fillStyle="#263f60";ctx.fillRect(x,y,w,h);ctx.fillStyle="#66deff";ctx.fillRect(x,y,w,1.5)}
+  else{ctx.fillStyle="#263f60";ctx.fillRect(x,y,w,h);ctx.fillStyle="#66deff";ctx.fillRect(x,y,w,1.875)}
   if(capture>0){
-   const margin=w/15,bw=w-2*margin,by=y+h+4;
-   ctx.fillStyle="#091426";ctx.fillRect(x+margin,by,bw,4);
-   ctx.strokeStyle="#659bc4";ctx.lineWidth=.6;ctx.strokeRect(x+margin+.3,by+.3,bw-.6,3.4);
-   ctx.fillStyle=color;ctx.fillRect(x+margin+1,by+1,Math.max(0,bw-2)*capture,2);
+   const margin=w/15,bw=w-2*margin,by=y+h+5;
+   ctx.fillStyle="#091426";ctx.fillRect(x+margin,by,bw,5);
+   ctx.strokeStyle="#659bc4";ctx.lineWidth=.6;ctx.strokeRect(x+margin+.3,by+.3,bw-.6,4.4);
+   ctx.fillStyle=color;ctx.fillRect(x+margin+1,by+1,Math.max(0,bw-2)*capture,3);
   }
   ctx.restore();
  }
