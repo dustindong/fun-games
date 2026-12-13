@@ -1,5 +1,5 @@
 (function game(){
- const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v8-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
+ const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v9-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects();let lastBeep="",lifetime=0;try{lifetime=Number(localStorage.getItem("rocket-lifetime-captures"))||0}catch{}
@@ -239,9 +239,9 @@
    py=Math.max(-ROCKET_MAX_ALTITUDE,py);
    if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,name:q.name+(q.id===myId?" (you)":""),own:q.id===myId});continue}
    if((own?input.up:q.up)&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,performance.now(),q.trailStyle);
-   if(q.protected&&active){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,10,0,Math.PI*2);g.stroke();g.globalAlpha=1}
-   for(const dx of px<arena.left+12?[0,span]:px>arena.right-12?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.color,q.skin,own?input.up:q.up,0,q.trailStyle);g.restore()}
-   g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-13));
+   if(q.protected&&active){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,19,0,Math.PI*2);g.stroke();g.globalAlpha=1}
+   for(const dx of px<arena.left+24?[0,span]:px>arena.right-24?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.color,q.skin,own?input.up:q.up,0,q.trailStyle);g.restore()}
+   g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-21));
   }
   fx.draw(g);g.restore();rocketAltitude(g,W,altitude);
   if(active&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?.45:.3+.2*Math.sin(performance.now()/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}

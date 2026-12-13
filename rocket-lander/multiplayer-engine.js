@@ -1,10 +1,10 @@
 function multiplayerEngine(){
- const {W,H,FLOOR,SCALE,STEP,WAIT,HALF_H,LAND_SPEED,MAX_TILT,D,V,norm,body,box,rocketShape,applyControls,finishFlight}=rocketPhysics();
+ const {W,H,FLOOR,SCALE,STEP,WAIT,HALF_H,LAND_SPEED,MAX_TILT,D,V,norm,body,box,rocketShape,applyControls,finishFlight,HULL_DENSITY,PLATFORM_W,PLATFORM_H}=rocketPhysics();
  const MAX=8,CONTACT=99,RESPAWN=120,colors=["#72aae8","#f4be36","#f781a4","#79e5b5","#c4a4ff","#ff9b65","#62d9e7","#e7edf4"];
  function goal(s){
   const {x,y}=RocketArenas.goal(s.arena,s.random,s.mode==="chaos");
-  s.target={x,y:y-1.3*SCALE,w:15*SCALE,id:++s.goalId};s.goalOrigin=x;s.goalFrame=s.frame;
-  s.platform=body(s.world,D.b2Body.b2_staticBody,x/SCALE,y/SCALE,box(15,2.6),1,.2);
+  s.target={x,y:y-PLATFORM_H/2*SCALE,w:PLATFORM_W*SCALE,id:++s.goalId};s.goalOrigin=x;s.goalFrame=s.frame;
+  s.platform=body(s.world,D.b2Body.b2_staticBody,x/SCALE,y/SCALE,box(PLATFORM_W,PLATFORM_H),1,.2);
   for(const p of s.players.values())p.contacts=0;
  }
  function make(random=Math.random,mode="classic",arenaId="classic"){
@@ -32,13 +32,13 @@ function multiplayerEngine(){
   let x=W/2,best=-1;
   for(let i=0;i<17;i++){
    const margin=s.arena.left===0?40:24,candidate=s.arena.left+margin+i*(s.arena.right-s.arena.left-2*margin)/16;let clearance=W;
-   for(const q of s.players.values())if(q!==p&&q.body){const pos=q.body.GetPosition();clearance=Math.min(clearance,Math.hypot(candidate-pos.x*SCALE,FLOOR-7.2-pos.y*SCALE))}
+   for(const q of s.players.values())if(q!==p&&q.body){const pos=q.body.GetPosition();clearance=Math.min(clearance,Math.hypot(candidate-pos.x*SCALE,FLOOR-HALF_H-pos.y*SCALE))}
    if(clearance>best){best=clearance;x=candidate}
   }
   const shape=rocketShape();
 
-  p.body=body(s.world,D.b2Body.b2_dynamicBody,x/SCALE,FLOOR/SCALE-1.8,shape,.75,.4);
-  s.byBody.set(p.body,p);Object.assign(p,{dead:false,spawnFrame:s.frame,protectedUntil:s.frame+60,contacts:0,lastImpact:-Infinity,lastAngle:0,lastScrape:-Infinity,scrape:0,input:{},lastInput:s.frame,preSpeed:0,preVx:0,preVy:0,reason:"",x,y:FLOOR-7.2,a:0,vx:0,vy:0,thrust:false});
+  p.body=body(s.world,D.b2Body.b2_dynamicBody,x/SCALE,FLOOR/SCALE-HALF_H/SCALE,shape,HULL_DENSITY,.4);
+  s.byBody.set(p.body,p);Object.assign(p,{dead:false,spawnFrame:s.frame,protectedUntil:s.frame+60,contacts:0,lastImpact:-Infinity,lastAngle:0,lastScrape:-Infinity,scrape:0,input:{},lastInput:s.frame,preSpeed:0,preVx:0,preVy:0,reason:"",x,y:FLOOR-HALF_H,a:0,vx:0,vy:0,thrust:false});
  }
  function add(s,id,name,preferred,skin=RocketCosmetics.DEFAULT_SKIN,team=0,trailStyle=RocketCosmetics.DEFAULT_TRAIL){
   if(s.players.has(id)||s.players.size>=MAX)return false;
@@ -52,8 +52,8 @@ function multiplayerEngine(){
   if(s.mode==="chaos"){
    s.gravity=s.arena.gravity*(1+.3*Math.sin(s.frame/240));s.boost=1.22;
    s.world.SetGravity(new V(0,s.gravity));
-   s.target.x=Math.max(s.arena.left+30,Math.min(s.arena.right-30,s.goalOrigin+75*Math.sin((s.frame-s.goalFrame)/100)));
-   s.platform.SetPosition(new V(s.target.x/SCALE,s.target.y/SCALE+1.3));
+   s.target.x=Math.max(s.arena.left+PLATFORM_W*SCALE/2,Math.min(s.arena.right-PLATFORM_W*SCALE/2,s.goalOrigin+75*Math.sin((s.frame-s.goalFrame)/100)));
+   s.platform.SetPosition(new V(s.target.x/SCALE,s.target.y/SCALE+PLATFORM_H/2));
   }
   for(const p of s.players.values()){
    if(p.dead){if(!p.eliminated&&s.frame>=p.respawnAt)spawn(s,p);else continue}
@@ -82,11 +82,11 @@ function multiplayerEngine(){
   const arena=RocketArenas.get(arenaId),world=new D.b2World(new V(0,arena.gravity),true);
   body(world,D.b2Body.b2_staticBody,W/(2*SCALE),FLOOR/SCALE+1.6,box(W/SCALE,3.2),1,.4);
   for(const o of arena.rocks)body(world,D.b2Body.b2_staticBody,o.x/SCALE,o.y/SCALE,box(o.w/SCALE,o.h/SCALE),1,.35);
-  const rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-1.8,rocketShape(),.75,.4);
+  const rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-HALF_H/SCALE,rocketShape(),HULL_DENSITY,.4);
   let platform=null,goalId=null,boost=1;
   function reset(q,target,gravity=40,power=1){
-   if(goalId!==target.id){if(platform)world.DestroyBody(platform);platform=body(world,D.b2Body.b2_staticBody,target.x/SCALE,target.y/SCALE+1.3,box(15,2.6),1,.2);goalId=target.id}
-   platform.SetPosition(new V(target.x/SCALE,target.y/SCALE+1.3));world.SetGravity(new V(0,gravity));boost=power;
+   if(goalId!==target.id){if(platform)world.DestroyBody(platform);platform=body(world,D.b2Body.b2_staticBody,target.x/SCALE,target.y/SCALE+PLATFORM_H/2,box(PLATFORM_W,PLATFORM_H),1,.2);goalId=target.id}
+   platform.SetPosition(new V(target.x/SCALE,target.y/SCALE+PLATFORM_H/2));world.SetGravity(new V(0,gravity));boost=power;
    rocket.SetPositionAndAngle(new V(q.x/SCALE,q.y/SCALE),q.a);
    rocket.SetLinearVelocity(new V(q.vx/SCALE,q.vy/SCALE));limitRocketAltitude(rocket,SCALE,V);rocket.SetAngularVelocity(q.av||0);rocket.SetAwake(true);world.ClearForces();
   }

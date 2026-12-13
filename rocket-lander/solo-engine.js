@@ -1,9 +1,9 @@
 function engine(){
- const {W,H,FLOOR,SCALE,STEP,WAIT,HALF_H,LAND_SPEED,MAX_TILT,D,V,norm,body,box,rocketShape,applyControls,finishFlight}=rocketPhysics();
+ const {W,H,FLOOR,SCALE,STEP,WAIT,HALF_H,LAND_SPEED,MAX_TILT,D,V,norm,body,box,rocketShape,applyControls,finishFlight,HULL_DENSITY,PLATFORM_W,PLATFORM_H}=rocketPhysics();
  function goal(s){
   const {x,y}=RocketArenas.goal(s.arena,s.random);
-  const p={x,y:y-1.3*SCALE,w:15*SCALE,expires:null};
-  s.platform=body(s.world,D.b2Body.b2_staticBody,x/SCALE,y/SCALE,box(15,2.6),1,.2);
+  const p={x,y:y-PLATFORM_H/2*SCALE,w:PLATFORM_W*SCALE,expires:null};
+  s.platform=body(s.world,D.b2Body.b2_staticBody,x/SCALE,y/SCALE,box(PLATFORM_W,PLATFORM_H),1,.2);
   s.target=p;s.old=null;s.contacts=0;
  }
  function sync(s){
@@ -15,7 +15,7 @@ function engine(){
   const s={world,random,arena,score:0,t:0,frame:0,contacts:0,lastAngle:0,lastImpact:-Infinity,lastScrape:-Infinity,scrape:0,rest:"floor",state:"playing",reason:"",thrust:false,left:false,right:false,old:null,target:null,award:""};
   s.floor=body(world,D.b2Body.b2_staticBody,W/(2*SCALE),FLOOR/SCALE+1.6,box(W/SCALE,3.2),1,.4);
   const shape=rocketShape();
-  s.rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-1.8,shape,.75,.4);
+  s.rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-HALF_H/SCALE,shape,HULL_DENSITY,.4);
   for(const o of arena.rocks)body(world,D.b2Body.b2_staticBody,o.x/SCALE,o.y/SCALE,box(o.w/SCALE,o.h/SCALE),1,.35);
   goal(s);sync(s);
   const listener=new D.b2ContactListener();
