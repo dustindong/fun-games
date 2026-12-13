@@ -90,15 +90,15 @@
  }
  function platform(ctx,p,color,progress=0){
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
-  const x=p.x-p.w/2,y=p.y,w=p.w,h=10.4,capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
+  const x=p.x-p.w/2,y=p.y,w=p.w,h=20.8,capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
   if(atlasState==="ready")ctx.drawImage(atlas,0,88,172,34,x,y,w,h);
-  else{ctx.fillStyle="#263f60";ctx.fillRect(x,y,w,h);ctx.fillStyle="#66deff";ctx.fillRect(x,y,w,1.5)}
+  else{ctx.fillStyle="#263f60";ctx.fillRect(x,y,w,h);ctx.fillStyle="#66deff";ctx.fillRect(x,y,w,3)}
   if(capture>0){
-   const margin=w/15,bw=w-2*margin,by=y+h+4;
-   ctx.fillStyle="#091426";ctx.fillRect(x+margin,by,bw,4);
-   ctx.strokeStyle="#659bc4";ctx.lineWidth=.6;ctx.strokeRect(x+margin+.3,by+.3,bw-.6,3.4);
-   ctx.fillStyle=color;ctx.fillRect(x+margin+1,by+1,Math.max(0,bw-2)*capture,2);
+   const margin=w/15,bw=w-2*margin,by=y+h+6;
+   ctx.fillStyle="#091426";ctx.fillRect(x+margin,by,bw,6);
+   ctx.strokeStyle="#659bc4";ctx.lineWidth=.6;ctx.strokeRect(x+margin+.3,by+.3,bw-.6,5.4);
+   ctx.fillStyle=color;ctx.fillRect(x+margin+1,by+1,Math.max(0,bw-2)*capture,4);
   }
   ctx.restore();
  }
@@ -107,7 +107,7 @@
   skin=RocketCosmetics.skin(skin);trail=RocketCosmetics.trail(trail);
   const retro=RocketCosmetics.retro[skin],effect=RocketCosmetics.trails[RocketCosmetics.trail(trail)];
   const t=cosmeticMotion?.matches?0:now;
-  g.save();g.translate(0,.6);g.scale(.35,.4);
+  g.save();g.translate(0,1.2);g.scale(.7,.8);
   if(up&&!exhaust(g,trail,t)){
    const length=27+Math.sin(t/38)*4;
    const flame=g.createLinearGradient(0,10,0,trail==="default"?31:34);flame.addColorStop(0,effect.core);flame.addColorStop(.35,effect.mid);flame.addColorStop(1,effect.tip+"00");
@@ -119,7 +119,7 @@
   }
   if(steer){g.fillStyle="#ffba78";g.beginPath();g.moveTo(steer*7,-8);g.lineTo(steer*15,-7);g.lineTo(steer*7,-3);g.fill()}
   if(atlasState==="ready"){
-   // The existing transform uses .35 x .4; destination keeps the original 9.6 x 14.4 world-unit hull.
+   // The doubled transform keeps the sprite at 19.2 x 28.8 world pixels.
    // Align the nozzle to the existing animated thrust origin and rotate with the physical body.
    g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";
    const sprite=hullSprite(skin,color);
