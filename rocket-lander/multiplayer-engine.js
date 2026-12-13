@@ -40,7 +40,7 @@ function multiplayerEngine(){
   p.body=body(s.world,D.b2Body.b2_dynamicBody,x/SCALE,FLOOR/SCALE-1.8,shape,.75,.4);
   s.byBody.set(p.body,p);Object.assign(p,{dead:false,spawnFrame:s.frame,protectedUntil:s.frame+60,contacts:0,lastImpact:-Infinity,lastAngle:0,lastScrape:-Infinity,scrape:0,input:{},lastInput:s.frame,preSpeed:0,preVx:0,preVy:0,reason:"",x,y:FLOOR-7.2,a:0,vx:0,vy:0,thrust:false});
  }
- function add(s,id,name,preferred,skin="classic",team=0,trailStyle="default"){
+ function add(s,id,name,preferred,skin=RocketCosmetics.DEFAULT_SKIN,team=0,trailStyle=RocketCosmetics.DEFAULT_TRAIL){
   if(s.players.has(id)||s.players.size>=MAX)return false;
   const used=new Set([...s.players.values()].map(p=>p.color)),p={id,name,color:colors.includes(preferred)&&!used.has(preferred)?preferred:colors.find(c=>!used.has(c)),skin:RocketCosmetics.skin(skin),trailStyle:RocketCosmetics.trail(trailStyle),team:team===1?1:0,ready:false,score:0,crashes:0,longest:0,eliminated:false,eliminatedAt:0};
   s.players.set(id,p);spawn(s,p);return true;
