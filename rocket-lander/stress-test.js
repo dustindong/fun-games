@@ -32,7 +32,7 @@
   if(running)return;players=Number($("players").value);mode=$("mode").value;delay=Number($("delay").value);jitter=Number($("jitter").value);
   random=seeded(15485863);world=E.make(seeded(104729),mode,"classic");
   for(let i=0;i<players;i++)E.add(world,"bot"+i,"Bot "+(i+1),E.colors[i],RocketCosmetics.skinIds[i%RocketCosmetics.skinIds.length],i%2,RocketCosmetics.trailIds[i%RocketCosmetics.trailIds.length]);
-  clock.reset();client.reset();arrival.reset();fx.clear();fade.clear();prior.clear();queue=[];frames=[];cpu=[];sequence=delivered=sent=bytes=0;guestOld=guestState=lastSnapshot=null;
+  clock.reset();client.reset();arrival.reset();perf.reset();fx.clear();fade.clear();prior.clear();queue=[];frames=[];cpu=[];sequence=delivered=sent=bytes=0;guestOld=guestState=lastSnapshot=null;
   start=last=lastSend=lastReport=performance.now();lastDue=start;running=true;setControls(true);$("report").textContent="Collecting a 30-second sample…";$("status").textContent="Running — keep this tab visible.";requestAnimationFrame(frame)
  }
  function frame(now){
