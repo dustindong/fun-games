@@ -5,9 +5,34 @@
   const ratio=Math.min(Math.max(1,dpr||1),Math.sqrt(8000000/(width*height)));
   return {width:Math.max(1,Math.round(width*ratio)),height:Math.max(1,Math.round(height*ratio))};
  }
+ // Camera works in world coordinates only; no physics or network state changes.
+ function camera(W,H,subjects=[],enabled=true,prior=null,dt=1/60){
+  const fit={x:0,y:0,zoom:1};
+  if(!enabled||!subjects.length)return fit;
+  let left=W,right=0,top=H,bottom=0,valid=0;
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  for(const p of subjects){
+   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;
+   const rx=p.rx??25,ry=p.ry??30;
+   left=Math.min(left,clamp(p.x-rx,0,W));right=Math.max(right,clamp(p.x+rx,0,W));
+   top=Math.min(top,clamp(p.y-ry,0,H));bottom=Math.max(bottom,clamp(p.y+ry,0,H));valid++;
+  }
+  if(!valid)return fit;
+  const target=Math.max(1,Math.min(1.18,W/Math.max(1,right-left),H/Math.max(1,bottom-top)));
+  // Pull back immediately when needed to keep subjects in frame; ease in.
+  const blend=1-Math.exp(-Math.max(0,Math.min(.1,dt))*10);
+  const zoom=prior?Math.min(target,prior.zoom+(target-prior.zoom)*blend):target;
+  const vw=W/zoom,vh=H/zoom;
+  const minX=Math.max(0,right-vw),maxX=Math.min(left,W-vw);
+  const minY=Math.max(0,bottom-vh),maxY=Math.min(top,H-vh);
+  const tx=clamp((left+right-vw)/2,minX,maxX),ty=clamp((top+bottom-vh)/2,minY,maxY);
+  const x=prior?clamp(prior.x+(tx-prior.x)*blend,minX,maxX):tx;
+  const y=prior?clamp(prior.y+(ty-prior.y)*blend,minY,maxY):ty;
+  return {x,y,zoom};
+ }
  function create(canvas,W,H,FLOOR){
   const ctx=canvas.getContext("2d"),background=document.createElement("canvas"),bg=background.getContext("2d");
-  let dirty=true,lastDpr=0,lastArena="",stars=[];
+  let dirty=true,lastDpr=0,lastArena="",stars=[],view=null,lastViewTime=0;
   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const invalidate=()=>{dirty=true};
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(invalidate).observe(canvas);
@@ -26,16 +51,22 @@
    bg.fillStyle="#101c2b";bg.fillRect(0,FLOOR,W,H-FLOOR);bg.fillStyle=arena.accent;bg.fillRect(arena.left,FLOOR-1,arena.right-arena.left,2);
    bg.font="600 10px monospace";bg.textAlign="left";bg.fillStyle="#c5d3e7aa";bg.fillText(arena.name.toUpperCase()+"  /  G "+arena.gravity,12,15);
   }
-  function prepare(id="classic"){
+  function prepare(id="classic",subjects=[]){
    const dpr=window.devicePixelRatio||1,arena=RocketArenas.get(id);
    if(dirty||lastDpr!==dpr){const rect=canvas.getBoundingClientRect(),size=dimensions(rect.width,rect.height,dpr);if(!size)return false;dirty=false;lastDpr=dpr;if(canvas.width!==size.width||canvas.height!==size.height){canvas.width=size.width;canvas.height=size.height}}
    const sx=canvas.width/W,sy=canvas.height/H;
    if(background.width!==canvas.width||background.height!==canvas.height||lastArena!==id){background.width=canvas.width;background.height=canvas.height;bg.setTransform(sx,0,0,sy,0,0);paint(arena);lastArena=id}
-   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.drawImage(background,0,0);ctx.setTransform(sx,0,0,sy,0,0);
+   const now=performance.now(),dt=lastViewTime?(now-lastViewTime)/1000:1/60;
+   view=camera(W,H,subjects,canvas.dataset.zoom!=="fit",view,dt);lastViewTime=now;
+   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
+   ctx.drawImage(background,view.x*sx,view.y*sy,canvas.width/view.zoom,canvas.height/view.zoom,0,0,canvas.width,canvas.height);
+   ctx.setTransform(sx*view.zoom,0,0,sy*view.zoom,-view.x*sx*view.zoom,-view.y*sy*view.zoom);
    if(!reduced){const t=performance.now()/1000;ctx.save();ctx.fillStyle="#e1efff";for(const p of stars){ctx.globalAlpha=.18+.12*Math.sin(t+p.x);const x=(p.x+t*.8)%W;if(x>=arena.left&&x<=arena.right)ctx.fillRect(x,p.y,p.r,p.r)}ctx.restore()}
    return true;
   }
-  return {prepare,ctx};
+  function screen(){ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)}
+  function screenX(x){return Math.max(0,Math.min(W-0.001,(x-(view?.x||0))*(view?.zoom||1)))}
+  return {prepare,ctx,screen,screenX,zoom:()=>view?.zoom||1};
  }
  // Actual raster artwork extracted from the approved platform and rocket concepts.
  // One small transparent WebP atlas, loaded once; gameplay geometry remains unchanged.
@@ -131,5 +162,5 @@
   }
   g.restore();
  }
- window.RocketRender={create,dimensions,platform,rocket,spriteState};
+ window.RocketRender={create,dimensions,camera,platform,rocket,spriteState};
 })();
