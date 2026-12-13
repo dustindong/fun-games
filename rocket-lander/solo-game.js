@@ -9,18 +9,19 @@
  $("skin-select").value=skin;$("trail-select").value=trail;
  function updateCosmetics(){skin=RocketCosmetics.skin($("skin-select").value);trail=RocketCosmetics.trail($("trail-select").value);try{localStorage.setItem("rocket-solo-skin",skin);localStorage.setItem("rocket-solo-trail",trail)}catch{}RocketCosmetics.preview($("rocket-preview"),skin,trail)}
  let arenaId="classic",s=make(),mode="play",best=0,particles=[],lastHud=-Infinity,hudScore=-1,hudMode="";
- const clock=rocketFrameClock(STEP);let before={x:s.x,y:s.y,a:s.a};
+ const clock=rocketFrameClock(STEP),fade=rocketPlatformFade();
+ let storage=null;try{storage=rocketBestStorage(localStorage)}catch{}let before={x:s.x,y:s.y,a:s.a};
  function resetClock(){clock.reset();before={x:s.x,y:s.y,a:s.a}}
  function bestKey(){return "rocket-platform-count-best-v1"+(arenaId==="classic"?"":"-"+arenaId)}
- function readBest(){best=0;try{best=Number(localStorage.getItem(bestKey()))||0}catch{}}
+ function readBest(){best=storage?.read(bestKey())||0}
  readBest();
  function show(title,copy,button){$("overlay").hidden=false;$("headline").textContent=title;$("message").textContent=copy;$("action").textContent=button}
  function hide(){$("overlay").hidden=true}
  function clear(){audio.stop();keys.clear();pointers.clear();document.querySelectorAll("[data-key]").forEach(b=>b.classList.remove("held"))}
- function start(){clear();arenaId=RocketArenas.valid($("arena-select").value);readBest();s=make(Math.random,arenaId);$("arena-description").textContent=s.arena.description;particles=[];mode="play";resetClock();hide();$("field").focus();hud()}
+ function start(){clear();arenaId=RocketArenas.valid($("arena-select").value);readBest();s=make(Math.random,arenaId);$("arena-description").textContent=s.arena.description;particles=[];fade.clear();mode="play";resetClock();hide();$("field").focus();hud()}
  function pause(){if(mode==="play"){mode="paused";resetClock();clear();show("Paused","Ready when you are.","Resume")}else if(mode==="paused"){mode="play";hide();resetClock();$("field").focus()}}
  function action(){if(mode==="paused")pause();else start()}
- function save(){if(s.score>best){best=s.score;try{localStorage.setItem(bestKey(),String(best))}catch{}}}
+ function save(){if(s.score>best){best=s.score;storage?.save(bestKey(),best)}}
  function hud(){
  const speed=Math.hypot(s.vx,s.vy),left=s.old?Math.max(0,s.old.expires-s.t):0;
  setText("score",s.score.toLocaleString());setText("best",best.toLocaleString());setText("speed",Math.round(speed));setText("angle",Math.round(Math.abs(s.a)*180/Math.PI)+"°");setText("timer",s.old?left.toFixed(1)+"s":"—");
@@ -31,20 +32,19 @@
  function spark(x,y,n,color){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=30+Math.random()*100;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.5+Math.random()*.4,max:.9,color,r:2+Math.random()*2})}}
  function update(dt){
  if(mode==="play"){
- const oldScore=s.score,old=s.old;step(s,rocketControls(keys,pointers),dt);
- if(s.score!==oldScore){audio.score();save();spark(s.x,s.y+HALF_H,9,"#79e5b5")}
- if(old&&!s.old)spark(old.x,old.y,9,"#f4be36");
+ const oldScore=s.score,old=s.target;step(s,rocketControls(keys,pointers),dt);
+ if(s.score!==oldScore){fade.start(old);audio.score();save()}
  if(s.thrust&&Math.random()<.5){const dx=-Math.sin(s.a),dy=Math.cos(s.a);particles.push({x:s.x+dx*10.5,y:s.y+dy*10.5,vx:s.vx+dx*45+(Math.random()-.5)*10,vy:s.vy+dy*45,life:.22,max:.22,color:RocketCosmetics.particle(trail,"#ffa65c",performance.now()),r:.7+Math.random()*.7})}
  if(s.state==="crashed"){mode="crashed";clear();audio.explosion();save();spark(s.x,s.y,48,"#ff9b65");show("Crash landing",s.reason+" Score: "+s.score.toLocaleString()+". Press R or tap Try again to restart.","Try again")}
  }
- if(mode!=="paused"){for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt}compactRocketItems(particles)}
+ if(mode!=="paused"){fade.update(dt);for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt}compactRocketItems(particles)}
  }
  function platform(p,used){
  if(!p)return;const left=used?Math.max(0,p.expires-s.t):WAIT;RocketRender.platform(g,p,used?"#f4be36":"#79e5b5",used?1-left/WAIT:0);
  }
  function draw(alpha=1){
  if(!render.prepare(arenaId))return;
- if(s.old)platform(s.old,true);else platform(s.target,false);
+ fade.draw(g);if(s.old)platform(s.old,true);else platform(s.target,false);
  for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.fillRect(Math.round(p.x-p.r*.5),Math.round(p.y-p.r*.5),Math.max(1,Math.round(p.r)),Math.max(1,Math.round(p.r)))}g.globalAlpha=1;
  const pose=mode==="play"?rocketRenderPose(before,s,alpha,s.arena):s;
  if(mode!=="crashed"&&pose.y<0){rocketAltitude(g,W,[{x:pose.x,y:pose.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){const span=s.arena.right-s.arena.left;for(const dx of pose.x<s.arena.left+18?[0,span]:pose.x>s.arena.right-18?[0,-span]:[0]){g.save();g.translate(pose.x+dx,pose.y);g.rotate(pose.a);
