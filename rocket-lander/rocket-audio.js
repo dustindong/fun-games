@@ -24,7 +24,7 @@ function rocketAudio(button){
  }
  function unlock(){
   if((muted&&musicMuted)||!Audio)return;
-  init();if(ctx?.state==="suspended"&&!resuming){resuming=true;ctx.resume().catch(()=>{}).finally(()=>{resuming=false})}
+  init();if(ctx&&(ctx.state==="suspended"||ctx.state==="interrupted")&&!resuming){resuming=true;ctx.resume().then(()=>music(wantedTrack)).catch(()=>{}).finally(()=>{resuming=false})}
  }
  // Original cinematic space score: sustained organ-like harmonics, soft keys,
  // evolving strings and a restrained pulse. Render off the real-time audio graph.
@@ -93,10 +93,35 @@ function rocketAudio(button){
   for(let ch=0;ch<2;ch++){const a=buffer.getChannelData(ch);for(let i=0;i<a.length;i++)a[i]*=gain}
   return buffer;
  }
+ // Portable PCM fallback: no OfflineAudioContext or optional audio nodes needed.
+ async function fallbackMusic(track,context){
+  const rate=22050,beat=60/(track==="lobby"?72:track==="urgent"?96:80),bar=4*beat,len=Math.round(rate*bar*8),buffer=context.createBuffer(2,len,rate),left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+  const chords=[[38,57,62,64,65],[46,57,60,65,69],[43,55,62,65,69],[36,55,60,62,67],[45,57,60,65,72],[43,58,62,65,69],[39,55,62,65,70],[45,55,57,62,64]];
+  function voice(n,start,d,amp,kind,pan){
+   const from=Math.round(start*rate),attack=kind==="key"?.018:.45,release=kind==="key"?.55:.85,count=Math.round((d+release)*rate),w=2*Math.PI*440*2**((n-69)/12)/rate;
+   const l=Math.sqrt((1-pan)/2),r=Math.sqrt((1+pan)/2);
+   for(let j=0;j<count;j++){
+    const t=j/rate,env=Math.min(1,t/attack)*Math.max(0,Math.min(1,(d+release-t)/release))*(kind==="key"?Math.exp(-1.7*t):1);
+    const phase=w*j,v=(Math.sin(phase)+(kind==="key"?.16:.27)*Math.sin(phase*2)+.11*Math.sin(phase*3))*env*amp;
+    const i=(from+j)%len;left[i]+=v*l;right[i]+=v*r;
+    if(kind==="key"){left[(i+Math.round(.31*rate))%len]+=v*.13;right[(i+Math.round(.49*rate))%len]+=v*.13}
+   }
+  }
+  for(let i=0;i<8;i++){
+   const c=chords[i],t=i*bar;voice(c[0],t,bar,.13,"pad",0);
+   for(let j=1;j<c.length;j++)voice(c[j],t,bar*.94,.095,"pad",(j-2.5)*.28);
+   for(let j=0;j<4;j++)voice(c[[1,3,2,4][j]]+12,t+j*beat,beat*.7,.09,"key",j%2?.35:-.35);
+   if(track!=="lobby")for(let j=0;j<(track==="urgent"?8:4);j++){const spacing=track==="urgent"?beat/2:beat;voice(c[0]+12,t+j*spacing,spacing*.4,.055,"key",0)}
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  let peak=0;for(let i=0;i<len;i++)peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
+  if(!Number.isFinite(peak)||peak<.001)throw Error("Empty music buffer");
+  const gain=.76/peak;for(let i=0;i<len;i++){left[i]*=gain;right[i]*=gain}return buffer;
+ }
  function queueMusic(track){
   if(musicBuffers.has(track)||musicPending.has(track)||musicFailedTrack===track)return;
-  const context=ctx,promise=renderMusic(track);musicPending.set(track,promise);
-  promise.then(buffer=>{if(ctx===context){musicBuffers.set(track,buffer);if(!musicMuted&&!document.hidden&&wantedTrack){if(track==="lobby")queueMusic("match");else if(track==="match")queueMusic("urgent")}}},()=>{if(ctx===context&&wantedTrack===track)musicFailedTrack=track}).finally(()=>{if(musicPending.get(track)===promise)musicPending.delete(track)});
+  const context=ctx,promise=renderMusic(track).then(buffer=>{let peak=0;for(const v of buffer.getChannelData(0))peak=Math.max(peak,Math.abs(v));if(!Number.isFinite(peak)||peak<.001)throw Error("Empty offline music buffer");return buffer}).catch(error=>{console.warn("Rocket Lander: using compatible music renderer",error);return fallbackMusic(track,context)});musicPending.set(track,promise);
+  promise.then(buffer=>{if(ctx===context){musicBuffers.set(track,buffer);if(!musicMuted&&!document.hidden&&wantedTrack){if(track==="lobby")queueMusic("match");else if(track==="match")queueMusic("urgent")}}},()=>{if(ctx===context&&wantedTrack===track){musicFailedTrack=track;musicLabel()}}).finally(()=>{if(musicPending.get(track)===promise)musicPending.delete(track);if(ctx===context&&wantedTrack)music(wantedTrack)});
  }
  function retireMusic(seconds=.65){
   if(!musicSource)return;
@@ -108,11 +133,11 @@ function rocketAudio(button){
   if(wantedTrack!==track)musicFailedTrack="";wantedTrack=track;if(!ctx||!musicBus)return;
   const audible=!!track&&!musicMuted&&!document.hidden&&ctx.state==="running";
   if(audible&&musicTrack!==track&&musicFailedTrack!==track){
-   if(!musicBuffers.has(track))queueMusic(track);
+   if(!musicBuffers.has(track)){if(!musicPending.has(track)){queueMusic(track);musicLabel()}}
    else{
     let source,voice;
-    try{source=ctx.createBufferSource();voice=ctx.createGain();source.buffer=musicBuffers.get(track);source.loop=true;voice.gain.value=0;source.connect(voice);voice.connect(musicBus);source.start();voice.gain.setTargetAtTime(1,ctx.currentTime,.22);retireMusic(.9);musicSource=source;musicVoice=voice;musicTrack=track}
-    catch{try{source?.disconnect();voice?.disconnect()}catch{}musicFailedTrack=track}
+    try{source=ctx.createBufferSource();voice=ctx.createGain();source.buffer=musicBuffers.get(track);source.loop=true;voice.gain.value=0;source.connect(voice);voice.connect(musicBus);source.start();voice.gain.setTargetAtTime(1,ctx.currentTime,.22);retireMusic(.9);musicSource=source;musicVoice=voice;musicTrack=track;musicLabel()}
+    catch(error){try{source?.disconnect();voice?.disconnect()}catch{}musicFailedTrack=track;console.warn("Rocket Lander: music playback failed",error);musicLabel()}
    }
   }
   if(!audible)retireMusic(.18);
@@ -153,10 +178,10 @@ function rocketAudio(button){
  window.addEventListener("keydown",unlock,{capture:true});window.addEventListener("pointerdown",unlock,{capture:true});
  window.addEventListener("blur",stop);document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
  const mb=document.getElementById("music-toggle"),slider=document.getElementById("music-volume");
- function musicLabel(){if(mb){mb.disabled=!Audio;mb.textContent=musicMuted?"Music off":"Music on";mb.setAttribute("aria-pressed",String(!musicMuted&&!!Audio))}if(slider)slider.value=String(Math.round(musicVolume*100))}
+ function musicLabel(){if(mb){mb.disabled=!Audio;mb.textContent=!Audio?"Music unavailable":musicMuted?"Music off":wantedTrack&&musicFailedTrack===wantedTrack?"Retry music":wantedTrack&&!musicSource?"Music loading…":"Music on";mb.setAttribute("aria-pressed",String(!musicMuted&&!!Audio))}if(slider)slider.value=String(Math.round(musicVolume*100))}
  // Only pages with a music control enable the independent soundtrack.
  if(!mb)musicMuted=true;
- mb?.addEventListener("click",()=>{musicMuted=!musicMuted;musicFailedTrack="";try{localStorage.setItem("rocket-music-muted",musicMuted?"1":"0")}catch{}if(!musicMuted)unlock();musicLabel();music(wantedTrack)});
+ mb?.addEventListener("click",()=>{musicMuted=wantedTrack&&musicFailedTrack===wantedTrack?false:!musicMuted;musicFailedTrack="";try{localStorage.setItem("rocket-music-muted",musicMuted?"1":"0")}catch{}if(!musicMuted)unlock();musicLabel();music(wantedTrack)});
  slider?.addEventListener("input",()=>{musicVolume=Math.max(0,Math.min(1,Number(slider.value)/100));try{localStorage.setItem("rocket-music-volume",String(musicVolume))}catch{}music(wantedTrack)});
  document.addEventListener("visibilitychange",()=>music(wantedTrack));musicLabel();
  label();return {move,stop,explosion,unlock,score,countdown,victory,music};
