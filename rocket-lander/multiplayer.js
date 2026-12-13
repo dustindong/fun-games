@@ -151,7 +151,7 @@
      if(!n||connections.size>=16){send(c,{t:"error",message:"Room unavailable or full."});setTimeout(()=>c.close(),500);return}
      c.name=n;c.spectator=m.watch===true||match.phase!=="lobby"||world.players.size>=E.MAX;
      if(!c.spectator&&!E.add(world,c.peer,n)){send(c,{t:"error",message:"Unable to join."});setTimeout(()=>c.close(),500);return}
-     c.joined=true;clearTimeout(timer);connections.set(c.peer,c);publish();
+     c.wireEncoder=m.wire===5?RocketWire.streamEncoder():null;c.joined=true;clearTimeout(timer);connections.set(c.peer,c);publish();
     }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="input"&&!c.spectator&&match.phase==="playing"&&performance.now()<match.endAt)E.input(world,c.peer,m.k);else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name)){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
    });
    function disconnected(){clearTimeout(timer);if(session!==token||connections.get(c.peer)!==c)return;connections.delete(c.peer);if(world){E.remove(world,c.peer);publish()}}
@@ -164,9 +164,9 @@
   const token=++session;host=false;room=requested;setPhase("connecting");notice("Joining "+room+"…");
   try{peer=new Peer(undefined,{debug:0})}catch{leave("Unable to initialize online rooms.");return}
   pending=setTimeout(()=>{if(session===token&&phase==="connecting")leave("Could not reach that room. Check the code and try again.")},15000);
-  peer.on("open",id=>{if(session!==token)return;myId=id;hostConn=peer.connect(prefix+room.toLowerCase(),{reliable:true});
-   hostConn.on("open",()=>{if(session===token)send(hostConn,{t:"join",name:n,watch:$("watch-only").checked})});
-   hostConn.on("data",m=>{if(session!==token)return;perf.packet(m);if(m&&m.t==="error"){leave(String(m.message||"Unable to join."));return}if(m?.t==="pong"&&Number.isFinite(m.time)){const sample=performance.now()-m.time;if(sample>=0&&sample<5000)rtt=rtt===null?sample:rtt*.75+sample*.25;return}accept(RocketWire.unpack(m))});
+  peer.on("open",id=>{if(session!==token)return;myId=id;hostConn=peer.connect(prefix+room.toLowerCase(),{reliable:true});const wireDecoder=RocketWire.streamDecoder();
+   hostConn.on("open",()=>{if(session===token)send(hostConn,{t:"join",wire:5,name:n,watch:$("watch-only").checked})});
+   hostConn.on("data",m=>{if(session!==token)return;perf.packet(m);if(m&&m.t==="error"){leave(String(m.message||"Unable to join."));return}if(m?.t==="pong"&&Number.isFinite(m.time)){const sample=performance.now()-m.time;if(sample>=0&&sample<5000)rtt=rtt===null?sample:rtt*.75+sample*.25;return}accept(wireDecoder.unpack(m))});
    hostConn.on("close",()=>{if(session===token)leave("The host disconnected. Create or join another room.")});
    hostConn.on("error",()=>{if(session===token)leave("Connection to the host was lost.")});
   });
