@@ -209,7 +209,7 @@
   const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/E.CONTACT;
   g.save();g.translate(fx.offset(),fx.offset());
   fade.draw(g);RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
-  const mix=host?hostClock.alpha:Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
+  const mix=state.matchPhase==="lobby"?1:host?hostClock.alpha:Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
   const altitude=[],input=controls(),active=playing();
   for(const q of state.players){
    if(q.dead)continue;const prior=host?hostBefore.get(q.id):previousById.get(q.id),old=prior&&!prior.dead?prior:undefined;
