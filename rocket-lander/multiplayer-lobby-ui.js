@@ -11,10 +11,10 @@ function multiplayerLobbyUI($,setText,maxPlayers){
   if(previous===signature)return;previous=signature;
   const mode=modes[settings.mode]||modes.classic;
   hide("host-settings",!host);hide("guest-settings",host);hide("player-customization",!local);
-  setText("guest-settings",mode[0]+" · "+settings.minutes+" min · "+arena.name);
+  setText("guest-settings",mode[0]+" · "+settings.minutes+" min · "+arena.name+(settings.powers?" · Abilities enabled":""));
   setText("mode-description",mode[1]+(settings.mode==="survival"?"":" Tied leaders enter sudden death."));
   setText("arena-description",arena.description);
-  if(host){select("mode-select",settings.mode);select("duration-select",String(settings.minutes));select("arena-select",settings.arena)}
+  if(host){select("mode-select",settings.mode);select("duration-select",String(settings.minutes));select("arena-select",settings.arena);const powers=$("powers-select");if(powers)powers.checked=!!settings.powers}
   if(local){
    select("skin-select",RocketCosmetics.skin(local.skin));select("trail-select",RocketCosmetics.trail(local.trailStyle));
   }
