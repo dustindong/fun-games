@@ -32,7 +32,7 @@
  const oldScore=s.score,old=s.old;step(s,rocketControls(keys,pointers),dt);
  if(s.score!==oldScore){audio.score();save();spark(s.x,s.y+HALF_H,9,"#79e5b5")}
  if(old&&!s.old)spark(old.x,old.y,9,"#f4be36");
- if(s.thrust&&Math.random()<.5){const dx=-Math.sin(s.a),dy=Math.cos(s.a);particles.push({x:s.x+dx*7,y:s.y+dy*7,vx:s.vx+dx*45+(Math.random()-.5)*10,vy:s.vy+dy*45,life:.22,max:.22,color:RocketCosmetics.particle(trail,"#ffa65c",performance.now()),r:.7+Math.random()*.7})}
+ if(s.thrust&&Math.random()<.5){const dx=-Math.sin(s.a),dy=Math.cos(s.a);particles.push({x:s.x+dx*14,y:s.y+dy*14,vx:s.vx+dx*45+(Math.random()-.5)*10,vy:s.vy+dy*45,life:.22,max:.22,color:RocketCosmetics.particle(trail,"#ffa65c",performance.now()),r:.7+Math.random()*.7})}
  if(s.state==="crashed"){mode="crashed";clear();audio.explosion();save();spark(s.x,s.y,48,"#ff9b65");show("Crash landing",s.reason+" Score: "+s.score.toLocaleString()+". Press R or tap Try again to restart.","Try again")}
  }
  if(mode!=="paused"){for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt}compactRocketItems(particles)}
@@ -44,7 +44,7 @@
  if(!render.prepare(arenaId))return;
  if(s.old)platform(s.old,true);else platform(s.target,false);
  for(const p of particles){g.globalAlpha=Math.min(1,p.life/p.max);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r*.5,0,Math.PI*2);g.fill()}g.globalAlpha=1;
- if(mode!=="crashed"&&s.y<0){rocketAltitude(g,W,[{x:s.x,y:s.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){for(const dx of [-(s.arena.right-s.arena.left),0,s.arena.right-s.arena.left].filter(dx=>dx===0||s.x+dx>=s.arena.left-8&&s.x+dx<=s.arena.right+8)){g.save();g.translate(s.x+dx,s.y);g.rotate(s.a);
+ if(mode!=="crashed"&&s.y<0){rocketAltitude(g,W,[{x:s.x,y:s.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){for(const dx of [-(s.arena.right-s.arena.left),0,s.arena.right-s.arena.left].filter(dx=>dx===0||s.x+dx>=s.arena.left-16&&s.x+dx<=s.arena.right+16)){g.save();g.translate(s.x+dx,s.y);g.rotate(s.a);
  RocketRender.rocket(g,"#72aae8",skin,mode==="play"&&s.thrust,mode==="play"?(s.right?-1:s.left?1:0):0,trail);g.restore()}}
  }
  function frame(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;acc+=dt;while(acc>=STEP){update(STEP);acc-=STEP}draw();hud();if($("cosmetic-panel").open)RocketCosmetics.preview($("rocket-preview"),"#72aae8",skin,trail,t);audio.move(mode==="play"&&s.thrust,mode==="play"&&(s.left||s.right));requestAnimationFrame(frame)}
