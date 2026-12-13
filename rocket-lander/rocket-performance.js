@@ -7,7 +7,7 @@ function rocketPerformance(stage,mode,defaultEnabled=false){
  function begin(now){if(!enabled)return;if(last!==null){const dt=now-last;if(dt>0&&dt<1000){frames[index]=dt;index=(index+1)%frames.length;count=Math.min(count+1,frames.length);if(dt>20)slow++;if(capture){lastCapture=dt;capture=false}}else reset()}last=now}
  function mark(){return enabled?performance.now():0}
  function endSection(key,t){if(enabled&&Object.hasOwn(work,key)){const ms=Math.max(0,performance.now()-t);work[key]+=ms}}
- function packet(message){if(enabled){packets++;try{bytes+=JSON.stringify(message).length}catch{}}}
+ function packet(message){if(enabled){packets++;try{bytes+=message instanceof ArrayBuffer||ArrayBuffer.isView(message)?message.byteLength:new TextEncoder().encode(JSON.stringify(message)).length}catch{}}}
  function finish(now,ping=null,arrival=null){if(!enabled)return;for(const k of Object.keys(work)){peak[k]=Math.max(peak[k],work[k]);work[k]=0}if(!lastReport)lastReport=now;if(now-lastReport<500||!count)return;
   if(typeof arrival==="function")arrival=arrival();
   const sorted=Array.from(frames.subarray(0,count)).sort((a,b)=>a-b),avg=sorted.reduce((a,b)=>a+b,0)/count,p95=sorted[Math.ceil(count*.95)-1],elapsed=Math.max(.001,(now-lastReport)/1000);
