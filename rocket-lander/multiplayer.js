@@ -3,7 +3,7 @@
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
- const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),{send,broadcast}=rocketPeerTransport(connections,perf);
+ const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),{send,broadcast}=rocketPeerTransport(connections,perf);
  let sceneKey="",lobbySceneKey="";
  let peer=null,hostConn=null,world=null,host=false,room="",myId="",phase="home",pending=0,state=null,previous=null,receivedAt=0,lastTick=performance.now(),lastHud=0,session=0,lastSend=0,lastBroadcast=0,rankSignature="",rtt=null,lastPing=0,match=M.make(),finalResults=[],sequence=0,matchSignature="",rankKey="",rankedCache=[];
  function notice(t){$("notice").textContent=t}
@@ -29,7 +29,7 @@
   session++;clearTimeout(pending);clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
-  peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
+  peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
  function accept(m){
@@ -43,7 +43,8 @@
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
   state=m;receivedAt=performance.now();
   lobbySceneKey=m.matchPhase==="lobby"?JSON.stringify([m.settings.arena,m.target,m.players.map(q=>[q.id,q.x,q.y,q.a,q.skin,q.name,q.color,q.dead])]):"";
-  if(changed){clearInput();client.reset();hostBefore.clear();sceneKey="";rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
+  if(changed){arrival.reset();clearInput();client.reset();hostBefore.clear();sceneKey="";rankSignature="";matchSignature="";rankKey="";lobbyUI.invalidate()}
+  if(!host&&m.matchPhase==="playing"&&perf.enabled)arrival.record(m.frame,receivedAt);
   if(!host&&q&&m.matchPhase==="playing"){const t=perf.mark();try{client.reconcile(q,previousById.get(myId),m.target,receivedAt,m.settings,m.gravity,m.boost,rtt)}catch(e){client.reset();console.warn("Local prediction unavailable",e)}perf.endSection("network",t)}
   if(phase==="connecting")enter()
  }
@@ -246,7 +247,7 @@
    else{if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}perf.endSection("network",t);t=perf.mark();if(playing()&&now-receivedAt<500)client.advance(dt,controls());perf.endSection("simulation",t)}
    const local=localPlayer(),active=playing()&&local&&!local.dead,k=controls();audio.move(!!active&&k.up,!!active&&(k.left||k.right));
    t=perf.mark();fx.update(dt);fade.update(dt);draw(now);perf.endSection("render",t);t=perf.mark();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}perf.endSection("ui",t);
-  }else audio.stop();perf.finish(now,rtt);requestAnimationFrame(frame)
+  }else audio.stop();perf.finish(now,rtt,!host&&perf.enabled&&state?.matchPhase==="playing"?arrival.summary(now):null);requestAnimationFrame(frame)
  }
  $("lobby-settings").addEventListener("focusout",()=>lobbyUI.invalidate());
  $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("skin-select").addEventListener("change",()=>changeCosmetic("skin","skin-select"));$("trail-select").addEventListener("change",()=>changeCosmetic("trail","trail-select"));
