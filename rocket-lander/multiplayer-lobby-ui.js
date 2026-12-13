@@ -5,9 +5,9 @@ function multiplayerLobbyUI($,setText,maxPlayers){
  const hide=(id,value)=>{const n=$(id);if(n.hidden!==value)n.hidden=value};
  const disable=(id,value)=>{const n=$(id);if(n.disabled!==value)n.disabled=value};
  function select(id,value){const n=$(id);if(document.activeElement!==n&&n.value!==value)n.value=value}
- function update(state,local,host,lifetime,myId){
+ function update(state,local,host,myId){
   const settings=state.settings,arena=RocketArenas.get(settings.arena),players=state.players;
-  const signature=JSON.stringify([host,myId,lifetime,settings,players.map(p=>[p.id,p.ready,p.color,p.skin,p.trailStyle])]);
+  const signature=JSON.stringify([host,myId,settings,players.map(p=>[p.id,p.ready,p.skin,p.trailStyle])]);
   if(previous===signature)return;previous=signature;
   const mode=modes[settings.mode]||modes.classic;
   hide("host-settings",!host);hide("guest-settings",host);hide("player-customization",!local);
@@ -16,14 +16,7 @@ function multiplayerLobbyUI($,setText,maxPlayers){
   setText("arena-description",arena.description);
   if(host){select("mode-select",settings.mode);select("duration-select",String(settings.minutes));select("arena-select",settings.arena)}
   if(local){
-   const skin=RocketCosmetics.skin(local.skin),tintable=skin==="classic"||skin==="delta";
-   select("skin-select",skin);select("trail-select",RocketCosmetics.trail(local.trailStyle));select("color-select",local.color);
-   // Fixed-color retro sprites ignore the tint picker; identity colors remain assigned.
-   hide("color-option",!tintable);disable("color-select",!tintable);
-   const used=new Set(players.filter(p=>p.id!==myId).map(p=>p.color));
-   for(const option of $("color-select").options)option.disabled=used.has(option.value);
-   disable("delta-option",lifetime<10);hide("unlock-note",lifetime>=10);
-   setText("unlock-note","Delta hull unlock: "+lifetime+"/10 platforms");
+   select("skin-select",RocketCosmetics.skin(local.skin));select("trail-select",RocketCosmetics.trail(local.trailStyle));
   }
   hide("join-next",!!local);disable("join-next",players.length>=maxPlayers);
   hide("ready-button",!local||host);setText("ready-button",local?.ready?"Not ready":"Ready up");

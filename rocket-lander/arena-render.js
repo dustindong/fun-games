@@ -36,7 +36,7 @@
  }
  // Original, pre-rendered 16-bit artwork. Two small indexed PNG sheets are
  // shared between the arena, customization preview and score displays.
- const atlas=new Image(),backdrops=new Image(),tinted=new Map();
+ const atlas=new Image(),backdrops=new Image();
  let atlasState="loading",backdropState="loading";
  const notify=()=>window.dispatchEvent(new Event("rocket-art-ready"));
  atlas.onload=()=>{atlasState=atlas.naturalWidth===256&&atlas.naturalHeight===192?"ready":"failed";notify()};
@@ -67,30 +67,8 @@
   g.imageSmoothingEnabled=false;
   [...value].forEach((ch,i)=>g.drawImage(atlas,digitChars.indexOf(ch)*6,176,5,7,i*6,0,5,7));return true;
  }
- const spriteOrder=["classic","delta","retro","mint","comet","star"];
- function hullSprite(skin,color){
-  if(atlasState!=="ready"||!["classic","delta"].includes(skin)||!/^#[0-9a-f]{6}$/i.test(color))return null;
-  const key=skin+":"+color;if(tinted.has(key))return tinted.get(key);
-  // Preserve the original metallic shading while recoloring saturated blue accents.
-  // Cache each variant once, never read pixels in the game loop again.
-  try{
-   const c=document.createElement("canvas");c.width=24;c.height=36;
-   const g=c.getContext("2d",{willReadFrequently:true});
-   g.imageSmoothingEnabled=false;g.drawImage(atlas,spriteOrder.indexOf(skin)*24,0,24,36,0,0,24,36);
-   const data=g.getImageData(0,0,24,36),d=data.data;
-   const target=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
-   for(let i=0;i<d.length;i+=4){
-    if(!d[i+3])continue;
-    const r=d[i],green=d[i+1],blue=d[i+2],saturation=Math.max(0,Math.min(1,(blue-r-18)/65));
-    if(saturation===0||blue<green-6)continue;
-    const max=Math.max(r,green,blue),light=max/255,shade=light*.95;
-    for(let j=0;j<3;j++)d[i+j]=Math.round(d[i+j]*(1-saturation)+Math.min(255,target[j]*shade+max*.07)*saturation);
-   }
-   g.putImageData(data,0,0);
-   if(tinted.size>=16)tinted.delete(tinted.keys().next().value);
-   tinted.set(key,c);return c;
-  }catch{return null}
- }
+ // Keep the original atlas coordinates; the retired second cell is not selectable.
+ const spriteX={classic:0,retro:48,mint:72,comet:96,star:120};
  function platform(ctx,p,color,progress=0){
   if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
   const x=p.x-p.w/2,y=p.y,w=p.w,h=13,capture=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0));
@@ -106,7 +84,7 @@
   ctx.restore();
  }
  const cosmeticMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
- function rocket(g,color,skin,up,steer=0,trail="default",now=performance.now()){
+ function rocket(g,skin,up,steer=0,trail="default",now=performance.now()){
   skin=RocketCosmetics.skin(skin);trail=RocketCosmetics.trail(trail);
   const retro=RocketCosmetics.retro[skin],effect=RocketCosmetics.trails[RocketCosmetics.trail(trail)];
   const t=cosmeticMotion?.matches?0:now;
@@ -117,12 +95,10 @@
    // The transform keeps the sprite at 14.4 x 21.6 world pixels.
    // Align the nozzle to the existing animated thrust origin and rotate with the physical body.
    g.imageSmoothingEnabled=false;
-   const sprite=hullSprite(skin,color);
-   if(sprite)g.drawImage(sprite,-13.714,-19.5,27.428,36);
-   else g.drawImage(atlas,spriteOrder.indexOf(skin)*24,0,24,36,-13.714,-19.5,27.428,36);
+   g.drawImage(atlas,spriteX[skin],0,24,36,-13.714,-19.5,27.428,36);
   }else{
    // Minimal compatibility fallback only while the image loads or if the asset fails.
-   g.fillStyle=retro?retro.main:color;g.fillRect(-6,-10,12,20);g.fillStyle="#e7edf4";g.beginPath();g.moveTo(0,-19);g.lineTo(7,-8);g.lineTo(-7,-8);g.closePath();g.fill();
+   g.fillStyle=retro?retro.main:"#72aae8";g.fillRect(-6,-10,12,20);g.fillStyle="#e7edf4";g.beginPath();g.moveTo(0,-19);g.lineTo(7,-8);g.lineTo(-7,-8);g.closePath();g.fill();
   }
   g.restore();
  }
