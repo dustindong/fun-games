@@ -77,6 +77,26 @@ function multiplayerEngine(){
   if(winner){winner.score+=1;s.event={text:winner.name+" · Platform completed +1",frame:s.frame};s.world.DestroyBody(s.platform);goal(s)}
  }
  function snapshot(s){return {t:"state",frame:s.frame,target:{...s.target},event:s.event?{...s.event}:null,gravity:s.gravity,boost:s.boost,players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,skin:p.skin,trailStyle:p.trailStyle,team:p.team,ready:p.ready,longest:Math.max(p.longest,p.dead?0:s.frame-p.spawnFrame),eliminated:p.eliminated,eliminatedAt:p.eliminatedAt,protected:s.frame<p.protectedUntil,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,score:p.score,crashes:p.crashes,contacts:p.contacts,dead:!!p.dead,respawn:p.dead?Math.max(0,(p.respawnAt-s.frame)/60):0,up:!!p.thrust,reason:p.reason}))}}
+ // Migration checkpoints carry authoritative fields not included in presentation snapshots.
+ function checkpoint(s){
+  return {...snapshot(s),arenaId:s.arenaId,mode:s.mode,goalOrigin:s.goalOrigin,goalFrame:s.goalFrame,
+   players:[...s.players.values()].map(p=>({id:p.id,name:p.name,color:p.color,skin:p.skin,trailStyle:p.trailStyle,team:p.team,ready:p.ready,score:p.score,crashes:p.crashes,longest:p.longest,eliminated:p.eliminated,eliminatedAt:p.eliminatedAt,dead:p.dead,spawnFrame:p.spawnFrame,protectedUntil:p.protectedUntil,respawnAt:p.respawnAt??0,contacts:p.contacts,reason:p.reason,x:p.x,y:p.y,a:p.a,vx:p.vx,vy:p.vy,av:p.body?p.body.GetAngularVelocity():0,lastImpact:Number.isFinite(p.lastImpact)?p.lastImpact:-1000000,scrape:p.scrape||0,lastScrape:Number.isFinite(p.lastScrape)?p.lastScrape:-1000000}))};
+ }
+ function restore(c){
+  if(!c||!Number.isSafeInteger(c.frame)||c.frame<0||!Array.isArray(c.players)||c.players.length>MAX||!c.target||!["x","y","w","id"].every(k=>Number.isFinite(c.target[k]))||!Number.isFinite(c.gravity)||!Number.isFinite(c.boost))throw Error("Invalid migration checkpoint");
+  const s=make(Math.random,c.mode,c.arenaId);
+  s.frame=c.frame;s.goalId=c.target.id;s.target={...c.target};s.goalOrigin=Number.isFinite(c.goalOrigin)?c.goalOrigin:c.target.x;s.goalFrame=Number.isFinite(c.goalFrame)?c.goalFrame:c.frame;s.event=c.event;s.gravity=c.gravity;s.boost=c.boost;
+  s.world.SetGravity(new V(0,s.gravity));s.platform.SetPosition(new V(c.target.x/SCALE,c.target.y/SCALE+PLATFORM_H/2));
+  for(const q of c.players){
+   if(typeof q.id!=="string"||typeof q.name!=="string"||!["x","y","a","vx","vy","av","score","crashes","contacts","spawnFrame","protectedUntil","respawnAt"].every(k=>Number.isFinite(q[k]))||!add(s,q.id,q.name,q.color,q.skin,q.team,q.trailStyle))throw Error("Invalid migration player");
+   const p=s.players.get(q.id);
+   for(const k of ["ready","score","crashes","longest","eliminated","eliminatedAt","dead","spawnFrame","protectedUntil","respawnAt","contacts","reason","x","y","a","vx","vy","lastImpact","scrape","lastScrape"])p[k]=q[k];
+   p.input={};p.lastInput=s.frame;p.thrust=false;
+   if(q.dead){s.byBody.delete(p.body);s.world.DestroyBody(p.body);p.body=null}
+   else{p.body.SetPositionAndAngle(new V(q.x/SCALE,q.y/SCALE),q.a);p.body.SetLinearVelocity(new V(q.vx/SCALE,q.vy/SCALE));p.body.SetAngularVelocity(q.av);p.body.SetAwake(true)}
+  }
+  return s;
+ }
  // Local presentation only: collisions and awards remain host-authoritative.
  function predictor(arenaId="classic"){
   const arena=RocketArenas.get(arenaId),world=new D.b2World(new V(0,arena.gravity),true);
@@ -94,5 +114,5 @@ function multiplayerEngine(){
   function pose(){const pos=rocket.GetPosition();return {x:RocketArenas.wrap(pos.x*SCALE,arena),y:pos.y*SCALE,a:norm(rocket.GetAngle())}}
   return {reset,tick,pose};
  }
- return {W,H,FLOOR,STEP,CONTACT,MAX,colors,make,add,remove,input,step,snapshot,predictor};
+ return {W,H,FLOOR,STEP,CONTACT,MAX,colors,make,add,remove,input,step,snapshot,checkpoint,restore,predictor};
 }
