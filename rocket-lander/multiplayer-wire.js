@@ -68,7 +68,7 @@ function rocketRemoteBuffer(step){
   const time=Math.min(cursor,samples.at(-1).time);
   while(samples.length>2&&samples[1].time<=time)samples.shift();
   const a=samples[0],b=samples[1]||a,t=a===b?1:Math.max(0,Math.min(1,(time-a.time)/(b.time-a.time)));
-  return {pose(id,latest,arena){const p=a.players.get(id),q=b.players.get(id);if(!p||!q||p.dead||q.dead||latest.dead||p.crashes!==latest.crashes||q.crashes!==latest.crashes)return latest;
+  return {held:cursor>=samples.at(-1).time,pose(id,latest,arena){const p=a.players.get(id),q=b.players.get(id);if(!p||!q||p.dead||q.dead||latest.dead||p.crashes!==latest.crashes||q.crashes!==latest.crashes)return latest;
    const span=arena.right-arena.left,dx=((q.x-p.x+span/2)%span+span)%span-span/2;
    return Math.hypot(dx,q.y-p.y)>150?latest:rocketRenderPose(p,q,t,arena)}};
  }
