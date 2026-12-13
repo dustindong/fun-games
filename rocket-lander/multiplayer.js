@@ -214,7 +214,7 @@
   setText("score",p?p.score.toLocaleString():"—");setText("position",p?"#"+(ranked.find(q=>q.id===myId)?.rank||1):"—");
   setText("progress",p?Math.floor(p.contacts/E.CONTACT*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
-  setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":"Compete for the green platform!");
+  setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":"Compete for the landing platform!");
   rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();
   if(!host)setText("connection",performance.now()-receivedAt>1500?"Waiting for host updates…":rtt===null?"Measuring connection…":Math.round(rtt)+" ms ping");
  }
