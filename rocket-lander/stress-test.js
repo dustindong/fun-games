@@ -1,6 +1,7 @@
 /* Local diagnostic harness, not an online game mode. */
 (function(){
  const $=id=>document.getElementById(id);
+ const BUILD="lab-4";const encoder=new TextEncoder();
  if(!globalThis.Box2D){$("status").textContent="Physics library did not load. Refresh and try again.";$("start").disabled=true;return}
  const E=multiplayerEngine(),P=rocketPhysics(),arena=RocketArenas.get("classic"),clock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP);
  const renderer=RocketRender.create($("field"),E.W,E.H,E.FLOOR),g=renderer.ctx,fx=rocketEffects(),fade=rocketPlatformFade(),perf=rocketPerformance($("field").parentElement,"stress lab",true);
@@ -18,12 +19,14 @@
   const cp=cpu.slice().sort((a,b)=>a-b),net=arrival.summary(last),s=E.snapshot(world),scores=s.players.reduce((sum,p)=>sum+p.score,0),crashes=s.players.reduce((sum,p)=>sum+p.crashes,0);
   $("status").textContent=reason+" — "+elapsed.toFixed(1)+" seconds.";
   $("report").textContent=[
+   BUILD+" · wire "+RocketWire.version,
    players+" players · "+mode+" · simulated RTT "+delay+" ms · delay variation ±"+jitter+" ms",
    "Animation callbacks: "+frames.length+" · average "+(avg?Math.round(1000/avg):"—")+" FPS",
    "Frame intervals: p95 "+percentile(sorted,.95).toFixed(2)+" ms · max "+(sorted.at(-1)||0).toFixed(2)+" ms · >20 ms: "+frames.filter(x=>x>20).length,
    "Instrumented CPU work: p95 "+percentile(cp,.95).toFixed(2)+" ms · max "+(cp.at(-1)||0).toFixed(2)+" ms",
     "Physics steps: "+s.frame+" · scores (scripted landing attempts): "+scores+" · crashes: "+crashes,
    "Simulated outbound messages: "+sent+" · compact JSON: "+(bytes/1024).toFixed(1)+" KiB · guest snapshots delivered: "+delivered,
+   "Average snapshot: "+(sent?bytes/sent:0).toFixed(1)+" bytes · host payload: "+(elapsed?bytes*8/elapsed/1000000:0).toFixed(3)+" Mbps",
    "Original JSON equivalent: "+(originalBytes/1024).toFixed(1)+" KiB · reduction: "+(originalBytes?(100*(1-bytes/originalBytes)).toFixed(1):"0")+"%",
    "Guest snapshot jitter p95: "+(net.samples?net.jitter.toFixed(1)+" ms":"—")+" · longest gap: "+net.maxGap.toFixed(1)+" ms",
    "Local stress test only; not measured online latency or GPU frame presentation."
@@ -44,7 +47,7 @@
   perf.endSection("simulation",mark);mark=perf.mark();
   if(now-lastSend>=30){
    lastSend=now;const s={...E.snapshot(world),seq:++sequence,settings:{arena:"classic",mode},matchPhase:"playing",round:1,remainingMs:Math.max(0,30000-(now-start)),spectators:[],results:[],overtime:false,reason:""};
-   const packet=RocketWire.pack(s),encoded=JSON.stringify(packet),original=JSON.stringify(s);for(let i=1;i<players;i++){sent++;bytes+=encoded.length;originalBytes+=original.length;perf.packet(packet)}
+   const packet=RocketWire.pack(s),encoded=JSON.stringify(packet),original=JSON.stringify(s),packetBytes=encoder.encode(encoded).length,rawBytes=encoder.encode(original).length;for(let i=1;i<players;i++){sent++;bytes+=packetBytes;originalBytes+=rawBytes;perf.packet(packet)}
    const due=Math.max(lastDue,now+Math.max(0,delay/2+(random()*2-1)*jitter));lastDue=due;queue.push({due,encoded});
   }
   while(queue.length&&queue[0].due<=now){
