@@ -33,19 +33,25 @@
  function clearInput(){audio.stop();keys.clear();const captured=[...pointers.keys()];pointers.clear();for(const b of document.querySelectorAll("[data-key]")){b.classList.remove("held");for(const id of captured)try{if(b.hasPointerCapture(id))b.releasePointerCapture(id)}catch{}}sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=room;$("role").textContent=host?"You are hosting · Keep this tab open":"Connected to host";history.replaceState(null,"","?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
+  launchUntil=scoreUntil=0;announcedRound=-1;
   clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();removedPeers.clear();roomPolicy={locked:false,spectators:true};moderationSignature="";migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
+ let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1;
+ function arcadeFeedback(now){
+  const banner=$("launch-banner");if(banner){banner.hidden=!(playing()&&now<launchUntil);if(!banner.hidden)banner.textContent="LIFTOFF!"}
+  const score=$("score-feedback");if(score){score.hidden=now>=scoreUntil||state?.matchPhase!=="playing"||!playing();if(!score.hidden)score.textContent="+"+scoreDelta+" POINT"+(scoreDelta===1?"":"S")}
+ }
  function accept(m){
   if(!m||m.t!=="state"||!Array.isArray(m.players)||!m.target||!Number.isFinite(m.frame))return;const q=m.players.find(p=>p.id===myId);if((!q&&!m.spectators?.some(p=>p.id===myId))||!Number.isFinite(m.seq)||state&&m.seq<=state.seq)return;
   const changed=!state||state.matchPhase!==m.matchPhase||state.round!==m.round;
   if(!host&&migrationCheckpoint&&(migrationCheckpoint.packet.match.round!==m.round||migrationCheckpoint.packet.match.phase!==m.matchPhase))migrationCheckpoint=null;
-  if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=playersById.get(p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId)own=true;else other=true}if(p.score>old.score){fx.point(p);if(p.id===myId)audio.score();}}if(own||other)audio.explosion(own?1:.5)}
+  if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=playersById.get(p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId)own=true;else other=true}if(p.score>old.score){fx.point(p,p.score-old.score);if(p.id===myId){audio.score();scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;}}}if(own||other)audio.explosion(own?1:.5)}
   if(!changed&&m.matchPhase==="playing"&&state.target.id!==m.target.id){perf.capture();fade.start(state.target)}
-  if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing")audio.countdown(true)}
+  if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing"&&state?.matchPhase==="countdown"&&announcedRound!==m.round){announcedRound=m.round;launchUntil=performance.now()+950;audio.countdown(true)}}
   previous=changed?null:state;previousById=changed?new Map():playersById;
   playersById=new Map();capturingPlayer=null;
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
@@ -185,7 +191,7 @@
   setText("match-timer",state.overtime&&mode==="playing"?"OT":mode==="countdown"?clockText(settings.minutes*60000):clockText(ms));
   $("match-timer").classList.toggle("danger",mode==="playing"&&ms<=30000);
   setText("match-stage",mode==="lobby"?"Waiting to start":mode==="countdown"?"Get ready":mode==="playing"?(state.overtime?"Sudden death":"Round "+state.round):"Finished");
-  $("match-overlay").hidden=mode==="playing";$("lobby-settings").hidden=mode!=="lobby";
+  $("match-overlay").hidden=mode==="playing";$("match-overlay").dataset.phase=mode;$("lobby-settings").hidden=mode!=="lobby";
   setText("arena-name",RocketArenas.get(settings.arena).name);
   if(mode==="lobby")lobbyUI.update(state,local,host,myId);
   else {
@@ -198,7 +204,7 @@
   if(beep&&beep!==lastBeep){audio.countdown();lastBeep=beep}
   const sig=mode==="finished"?JSON.stringify([state.round,state.results]):"";
   if(mode==="finished"){
-   const winners=state.results.filter(p=>p.rank===1);
+   const winners=state.results.filter(p=>p.rank===1);$("match-overlay").dataset.outcome=winners.some(p=>p.id===myId)?"winner":"results";
    setText("match-copy",winners.length?(settings.mode==="team"?(new Set(winners.map(p=>p.team)).size>1?"Teams tied":"Team "+(winners[0].team===0?"Blue":"Orange")+" wins")+" · "+winners[0].teamScore+" pts":winners.map(p=>p.name).join(", ")+(winners.length>1?" tie!":" wins!")+" · "+winners[0].score+" pts"):"No finishers.");
    if(sig!==matchSignature){
     renderAwards(state.results);renderMatchSummary(state.results);
@@ -310,7 +316,7 @@
  }
  function syncFlightControls(){const active=phase==="game"&&playing()&&!!localPlayer()&&!localPlayer().dead&&!localPlayer().eliminated;$("game").classList.toggle("flight-active",!!active);for(const b of document.querySelectorAll(".mobile-flight [data-key]"))b.disabled=!active;}
  function hud(){
-  syncFlightControls();moderationHud();
+  syncFlightControls();moderationHud();arcadeFeedback(performance.now());
   if(!state){recoveryHud(performance.now());return;}
   const p=localPlayer();
   $("game").classList.toggle("spectator-view",!p);
