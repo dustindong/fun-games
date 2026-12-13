@@ -20,10 +20,11 @@ const RocketCosmetics=(()=>{
  const skin=id=>skinIds.includes(id)?id:DEFAULT_SKIN,trail=id=>trailIds.includes(id)?id:DEFAULT_TRAIL;
  function particle(id,original,t=0){id=trail(id);return id==="default"?trails.default.mid:id==="rainbow"?["#ff7878","#f5cf5c","#79e5b5","#62d9e7","#c4a4ff"][Math.floor(t/55)%5]:trails[id].mid}
  function preview(canvas,color,skinId,trailId,now=performance.now()){
-  if(!canvas||!canvas.isConnected||!canvas.getClientRects().length)return;
+  if(!canvas||!canvas.isConnected)return;
   const reduced=!!motion?.matches;
   const key=[color,skinId,trailId,RocketRender.spriteState()].join(":");
   if(canvas.dataset.previewKey===key&&(reduced||now-Number(canvas.dataset.previewAt||0)<80))return;
+  if(!canvas.getClientRects().length)return;
   canvas.dataset.previewKey=key;canvas.dataset.previewAt=String(now);
   const g=canvas.getContext("2d");if(!g)return;
   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,canvas.width,canvas.height);
