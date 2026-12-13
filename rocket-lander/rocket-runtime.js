@@ -35,3 +35,23 @@ function rocketFrameClock(step,maxSteps=6){
   return Math.min(1,acc/step);
  }};
 }
+
+// Visual-only capture transition: at most one translucent pad, no new physics body.
+function rocketPlatformFade(){
+ const motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+ let pad=null,age=0;
+ return {start(p){pad=p&&!motion?.matches?{x:p.x,y:p.y,w:p.w}:null;age=0},clear(){pad=null;age=0},
+  update(dt){if(pad&&(age+=Math.max(0,dt))>=.18)pad=null},
+  draw(g){if(!pad)return;const t=age/.18;g.save();g.globalAlpha*=.55*(1-t)*(1-t);g.translate(0,5*t);RocketRender.platform(g,pad,"#79e5b5");g.restore()}
+ };
+}
+// Write personal bests outside the scoring frame; retain the latest pending value per arena.
+function rocketBestStorage(storage){
+ const pending=new Map();let scheduled=false;
+ function flush(){scheduled=false;for(const [key,value] of pending){try{storage.setItem(key,String(Math.max(value,Number(storage.getItem(key))||0)))}catch{}}pending.clear()}
+ function read(key){let saved=0;try{saved=Number(storage.getItem(key))||0}catch{}return Math.max(saved,pending.get(key)||0)}
+ function save(key,value){pending.set(key,Math.max(value,pending.get(key)||0));if(scheduled)return;scheduled=true;if(typeof window.requestIdleCallback==="function")window.requestIdleCallback(flush,{timeout:1500});else window.setTimeout(flush,250)}
+ window.addEventListener("pagehide",flush);
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)flush()});
+ return {read,save};
+}

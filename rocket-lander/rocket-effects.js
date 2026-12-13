@@ -7,7 +7,7 @@ function rocketEffects(){
   waves.push({x:p.x,y:p.y,life:.4,color:p.color});
   for(let i=0;i<28;i++){let a=Math.random()*6.283,v=20+Math.random()*90;particles.push({x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.3+Math.random()*.4,max:.7,r:1+Math.random()*1.5,color:i%3===0?p.color:i%2?"#ff9b65":"#f4be36"})}if(own)shake=.22;
  }
- function point(p){if(!reduced)waves.push({x:p.x,y:p.y,life:.4,color:"#79e5b5"});labels.push({x:p.x,y:Math.max(16,p.y-15),color:p.color,life:.9})}
+ function point(p){labels.push({x:p.x,y:Math.max(16,p.y-15),color:p.color,life:.9})}
  function trail(id,x,y,a,color,vx,vy,now,style="default"){
   if(reduced||now-(trailTime.get(id)||0)<35)return;trailTime.set(id,now);
   particles.push({x:x-Math.sin(a)*10.5,y:y+Math.cos(a)*10.5,vx:vx*.3-Math.sin(a)*42,vy:vy*.3+Math.cos(a)*42,life:.28,max:.28,r:1.3,color:RocketCosmetics.particle(style,color,now)})
