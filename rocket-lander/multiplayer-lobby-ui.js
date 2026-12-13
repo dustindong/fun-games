@@ -7,14 +7,14 @@ function multiplayerLobbyUI($,setText,maxPlayers){
  function select(id,value){const n=$(id);if(document.activeElement!==n&&n.value!==value)n.value=value}
  function update(state,local,host,myId){
   const settings=state.settings,arena=RocketArenas.get(settings.arena),players=state.players,bots=players.filter(p=>p.id.startsWith("cpu:")).length,humans=players.length-bots;
-  const signature=JSON.stringify([host,myId,settings,players.map(p=>[p.id,p.ready,p.skin,p.trailStyle,p.team])]);
+  const signature=JSON.stringify([host,myId,settings,players.map(p=>[p.id,p.ready,p.skin,p.trailStyle])]);
   if(previous===signature)return;previous=signature;
   const mode=modes[settings.mode]||modes.classic;
-  hide("host-settings",!host);hide("guest-settings",host);hide("player-customization",!local);hide("customization-heading",!local);
+  hide("host-settings",!host);hide("guest-settings",host);hide("player-customization",!local);
   setText("guest-settings",mode[0]+" · "+settings.minutes+" min · "+arena.name+(bots?" · "+bots+" CPU ("+(settings.botDifficulty||"normal")+")":""));
   setText("mode-description",mode[1]+(settings.mode==="survival"?"":" Tied leaders enter sudden death."));
   setText("arena-description",arena.description);
-  if(host){select("mode-select",settings.mode);for(const b of document.querySelectorAll(".mode-card[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===settings.mode));select("duration-select",String(settings.minutes));select("arena-select",settings.arena);select("bot-difficulty",settings.botDifficulty||"normal");const count=$("bot-count");if(count){for(const opt of count.options)opt.disabled=Number(opt.value)>maxPlayers-humans||settings.practice&&Number(opt.value)===0;count.value=String(bots)}}
+  if(host){select("mode-select",settings.mode);select("duration-select",String(settings.minutes));select("arena-select",settings.arena);select("bot-difficulty",settings.botDifficulty||"normal");const count=$("bot-count");if(count){for(const opt of count.options)opt.disabled=Number(opt.value)>maxPlayers-humans||settings.practice&&Number(opt.value)===0;count.value=String(bots)}}
   if(local){
    select("skin-select",RocketCosmetics.skin(local.skin));select("trail-select",RocketCosmetics.trail(local.trailStyle));
   }
