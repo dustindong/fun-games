@@ -9,7 +9,7 @@
  function create(canvas,W,H,FLOOR){
   const ctx=canvas.getContext("2d"),background=document.createElement("canvas"),bg=background.getContext("2d",{alpha:false});
   background.className="arena-backdrop";background.setAttribute("aria-hidden","true");canvas.before(background);
-  let dirty=true,lastDpr=0,lastArena="",lastArt="";
+  let dirty=true,lastDpr=0,lastArena="",lastArt="",lastFrameArt="";
   const invalidate=()=>{dirty=true};
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(invalidate).observe(canvas);
   window.addEventListener("resize",invalidate);document.addEventListener("fullscreenchange",invalidate);
@@ -25,16 +25,17 @@
    bg.fillStyle="#201c30";bg.fillRect(0,FLOOR,W,H-FLOOR);bg.fillStyle="#e4b476";bg.fillRect(arena.left,FLOOR-1,arena.right-arena.left,2);
    bg.font="600 10px monospace";bg.textAlign="left";bg.fillStyle="#c5d3e7aa";bg.fillText(arena.name.toUpperCase()+"  /  G "+arena.gravity,12,15);
   }
+  function needsRefresh(id){return dirty||lastDpr!==(window.devicePixelRatio||1)||lastArena!==id||lastFrameArt!==spriteState()}
   function prepare(id="classic"){
    const dpr=window.devicePixelRatio||1,arena=RocketArenas.get(id);
    if(dirty||lastDpr!==dpr){const rect=canvas.getBoundingClientRect(),size=dimensions(rect.width,rect.height,dpr);if(!size)return false;dirty=false;lastDpr=dpr;if(canvas.width!==size.width||canvas.height!==size.height){canvas.width=size.width;canvas.height=size.height}}
    const sx=canvas.width/W,sy=canvas.height/H;
    const art=atlasState+":"+backdropState;
    if(background.width!==canvas.width||background.height!==canvas.height||lastArena!==id||lastArt!==art){background.width=canvas.width;background.height=canvas.height;bg.setTransform(sx,0,0,sy,0,0);paint(arena,id);lastArena=id;lastArt=art}
-   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.setTransform(sx,0,0,sy,0,0);
+   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.setTransform(sx,0,0,sy,0,0);lastFrameArt=spriteState();
    return true;
   }
-  return {prepare,ctx};
+  return {prepare,needsRefresh,ctx};
  }
  // Original, pre-rendered 16-bit artwork. Two small indexed PNG sheets are
  // shared between the arena, customization preview and score displays.
