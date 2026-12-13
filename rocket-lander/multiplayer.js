@@ -162,6 +162,24 @@
   if(state.matchPhase==="lobby"||state.matchPhase==="finished")return state.remainingMs;
   return Math.max(0,state.remainingMs-(performance.now()-receivedAt)-Math.min(250,(rtt||0)/2));
  }
+ // Awards are derived from the authoritative final results, not client-side estimates.
+ function renderAwards(rows){
+  const panel=$("match-awards");if(!panel)return;panel.replaceChildren();
+  if(!rows.length)return;
+  const maxScore=Math.max(...rows.map(p=>p.score)),minCrashes=Math.min(...rows.map(p=>p.crashes)),maxCrashes=Math.max(...rows.map(p=>p.crashes)),longest=Math.max(...rows.map(p=>p.longest||0));
+  const awards=[
+   ["Top scorer",maxScore>0?rows.filter(p=>p.score===maxScore):[],maxScore+" pts"],
+   ["Cleanest flight",rows.filter(p=>p.crashes===minCrashes),minCrashes+" crashes"],
+   ["Endurance pilot",longest>0?rows.filter(p=>(p.longest||0)===longest):[],Math.floor(longest/60)+"s"],
+   ["Crash king",maxCrashes>0?rows.filter(p=>p.crashes===maxCrashes):[],maxCrashes+" crashes"]
+  ];
+  for(const [title,winners,value] of awards){if(!winners.length)continue;const card=document.createElement("div");card.className="award-card";const label=document.createElement("span");label.className="label";label.textContent=title;const names=document.createElement("strong");names.textContent=winners.map(p=>p.name+(p.id===myId?" (you)":"")).join(", ");const detail=document.createElement("small");detail.textContent=value+(winners.length>1?" · Shared award":"");card.append(label,names,detail);panel.append(card)}
+ }
+ function renderMatchSummary(rows){
+  const panel=$("match-summary");if(!panel)return;
+  const total=rows.reduce((a,p)=>a+p.score,0),crashes=rows.reduce((a,p)=>a+p.crashes,0),mine=rows.find(p=>p.id===myId);
+  panel.textContent=rows.length+" pilots · "+total+" total points · "+crashes+" crashes"+(mine?" · Your rank #"+mine.rank:"");
+ }
  function matchHud(){
   const mode=state.matchPhase,ms=remainingNow(),local=localPlayer(),settings=state.settings;
   setText("match-timer",state.overtime&&mode==="playing"?"OT":mode==="countdown"?clockText(settings.minutes*60000):clockText(ms));
@@ -173,7 +191,7 @@
   else {
    $("join-next").hidden=true;$("ready-button").hidden=true;$("start-match").hidden=true;
   }
-  $("rematch").hidden=!(host&&mode==="finished");$("final-ranks").hidden=mode!=="finished";
+  $("rematch").hidden=!(host&&mode==="finished");$("final-ranks").hidden=mode!=="finished";if($("post-match"))$("post-match").hidden=mode!=="finished";
   setText("match-title",mode==="lobby"?"Ready to launch?":mode==="countdown"?String(Math.max(1,Math.ceil(ms/1000))):mode==="finished"?state.reason:"");
   if(mode==="countdown")setText("match-copy","Get ready to fly!");
   const beep=mode==="countdown"?"start-"+Math.ceil(ms/1000):mode==="playing"&&!state.overtime&&ms<=10000&&ms>0?"end-"+Math.ceil(ms/1000):"";
@@ -181,8 +199,9 @@
   const sig=mode==="finished"?JSON.stringify([state.round,state.results]):"";
   if(mode==="finished"){
    const winners=state.results.filter(p=>p.rank===1);
-   setText("match-copy",winners.length?(settings.mode==="team"?"Team "+(winners[0].team===0?"Blue":"Orange")+" wins · "+winners[0].teamScore+" pts":winners.map(p=>p.name).join(", ")+(winners.length>1?" tie!":" wins!")+" · "+winners[0].score+" pts"):"No finishers.");
+   setText("match-copy",winners.length?(settings.mode==="team"?(new Set(winners.map(p=>p.team)).size>1?"Teams tied":"Team "+(winners[0].team===0?"Blue":"Orange")+" wins")+" · "+winners[0].teamScore+" pts":winners.map(p=>p.name).join(", ")+(winners.length>1?" tie!":" wins!")+" · "+winners[0].score+" pts"):"No finishers.");
    if(sig!==matchSignature){
+    renderAwards(state.results);renderMatchSummary(state.results);
     const rows=state.results.map(p=>{const row=document.createElement("div");row.className="result-row";const rank=document.createElement("span");rank.textContent="#"+p.rank;const n=document.createElement("span");n.textContent=p.name+(p.id===myId?" (you)":"")+" · "+p.crashes+" crashes · "+Math.floor(p.longest/60)+"s survival";n.style.color=p.color;n.title=n.textContent;const score=document.createElement("strong");score.textContent=p.score+" pts";row.append(rank,n,score);RocketArcadeHUD.paint(score);return row});$("final-ranks").replaceChildren(...rows)
    }
   }
