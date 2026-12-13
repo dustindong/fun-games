@@ -18,6 +18,7 @@
  function code(){const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>alphabet[x%alphabet.length]).join("")}
  function url(){return location.origin+location.pathname+"?room="+room}
  function controls(){return rocketControls(keys,pointers)}
+ function captureFrames(){return state?.settings?.mode==="rush"?45:state?.settings?.mode==="king"?180:E.CONTACT}
  function playing(){return !migrationWait&&!guestHoldUntil&&!staleInput&&!signalLostAt&&state?.matchPhase==="playing"&&(state.overtime||remainingNow()>0)}
  let playersById=new Map(),previousById=new Map(),capturingPlayer=null,hostBefore=new Map();
  function localPlayer(){return playersById.get(myId)}
@@ -299,7 +300,7 @@
   if(key!==rankKey){rankKey=key;rankedCache=M.results(state.players,state.settings.mode)}
   const ranked=rankedCache;
   setText("score",p?p.score.toLocaleString():"—");setText("position",p?"#"+(ranked.find(q=>q.id===myId)?.rank||1):"—");
-  setText("progress",p?Math.floor(p.contacts/E.CONTACT*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
+  setText("progress",p?Math.floor(p.contacts/captureFrames()*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
   setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":"Compete for the landing platform!");
   rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();recoveryHud(performance.now());
@@ -312,7 +313,7 @@
   const key=lobbySceneKey;
   if(key&&key===sceneKey&&!render.needsRefresh(state.settings.arena))return;
   if(!render.prepare(state.settings.arena))return;sceneKey=key;
-  const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/E.CONTACT;
+  const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/captureFrames();
   g.save();g.translate(fx.offset(),fx.offset());
   fade.draw(g);RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
   const mix=state.matchPhase==="lobby"?1:host?hostClock.alpha:Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
