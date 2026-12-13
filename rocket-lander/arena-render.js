@@ -37,8 +37,53 @@
   }
   return {prepare,ctx};
  }
+ // Docking pad artwork: only the 60 x 10.4 world-pixel deck is solid.
+ // Beacons, guidance marks and the status display are purely decorative.
+ const reducePadMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
  function platform(ctx,p,color,progress=0,label="LAND HERE"){
-  const x=p.x-p.w/2;ctx.save();ctx.fillStyle=color+"18";ctx.fillRect(x-5,p.y-5,p.w+10,18);ctx.fillStyle="#172435";ctx.fillRect(x,p.y,p.w,9);ctx.strokeStyle=color+"a0";ctx.strokeRect(x+.5,p.y+.5,p.w-1,8);ctx.fillStyle=color;ctx.fillRect(x,p.y-2,p.w,3);ctx.fillStyle="#ffffff20";ctx.fillRect(x,p.y+12,p.w,3);ctx.fillStyle=color;ctx.fillRect(x,p.y+12,p.w*Math.min(1,Math.max(0,progress)),3);ctx.font="600 11px monospace";ctx.textAlign="center";ctx.fillText(label,p.x,p.y-12);ctx.restore()
+  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(p.w>0))return;
+  const x=p.x-p.w/2,y=p.y,w=p.w,h=10.4;
+  const capture=Math.min(1,Math.max(0,Number.isFinite(progress)?progress:0));
+  const t=reducePadMotion?.matches?0:performance.now()/1000;
+  const pulse=reducePadMotion?.matches?1:.75+.25*Math.sin(t*3.5);
+  ctx.save();
+  // Soft light spill, kept behind the collision surface.
+  ctx.fillStyle=color+"0d";ctx.fillRect(x-5,y-4,w+10,h+8);
+  ctx.fillStyle=color+"19";ctx.fillRect(x-2,y-2,w+4,h+4);
+  // Holographic approach markers sit outside the hull's docking path.
+  ctx.strokeStyle=color;ctx.globalAlpha=.35+.25*pulse;ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(x,y-11);ctx.lineTo(x,y-6);ctx.lineTo(x+6,y-6);
+  ctx.moveTo(x+w,y-11);ctx.lineTo(x+w,y-6);ctx.lineTo(x+w-6,y-6);
+  ctx.stroke();ctx.globalAlpha=1;
+  // A crisp top rail marks the exact physical contact surface.
+  ctx.fillStyle="#111c2b";ctx.fillRect(x,y,w,h);
+  ctx.fillStyle="#40536b";ctx.fillRect(x,y+2,w,1);
+  ctx.strokeStyle="#50667c";ctx.lineWidth=.8;ctx.strokeRect(x+.4,y+.4,w-.8,h-.8);
+  ctx.fillStyle=color;ctx.fillRect(x,y,w,1.6);
+  // End caps and inset mechanical details, contained inside the deck.
+  ctx.fillStyle="#23354b";ctx.fillRect(x+2,y+3,8,6);ctx.fillRect(x+w-10,y+3,8,6);
+  ctx.fillStyle=color;ctx.globalAlpha=pulse;
+  ctx.fillRect(x+3,y+4,2,4);ctx.fillRect(x+w-5,y+4,2,4);ctx.globalAlpha=1;
+  ctx.fillStyle="#71849a";ctx.fillRect(x+7,y+4,1,4);ctx.fillRect(x+w-8,y+4,1,4);
+  // Six embedded charge cells fill progressively, including partial cells.
+  const gap=1.5,cell=(w-24-5*gap)/6;
+  for(let i=0;i<6;i++){
+   const sx=x+12+i*(cell+gap),fraction=Math.max(0,Math.min(1,capture*6-i));
+   ctx.fillStyle="#080f1c";ctx.fillRect(sx,y+4,cell,4);
+   if(fraction>0){ctx.fillStyle=color;ctx.fillRect(sx,y+4,cell*fraction,4)}
+  }
+  // Animated chevron beacon below the deck, never resembling a solid ledge.
+  ctx.strokeStyle=color;ctx.globalAlpha=capture>0?.9:.45+.35*pulse;
+  ctx.beginPath();ctx.moveTo(p.x-4,y+14);ctx.lineTo(p.x,y+17);ctx.lineTo(p.x+4,y+14);ctx.stroke();ctx.globalAlpha=1;
+  // Keep status below the target so it does not overlap a landed rocket.
+  const title=String(label).slice(0,32);
+  ctx.font="600 10px monospace";ctx.textAlign="center";ctx.textBaseline="middle";
+  const tw=Math.max(w,ctx.measureText(title).width+12);
+  ctx.fillStyle="#081321e8";ctx.fillRect(p.x-tw/2,y+21,tw,15);
+  ctx.strokeStyle=color+"60";ctx.strokeRect(p.x-tw/2+.5,y+21.5,tw-1,14);
+  ctx.fillStyle=color;ctx.fillText(title,p.x,y+28.5,tw-8);
+  ctx.restore();
  }
  function rocket(g,color,skin,up,steer=0){
   g.save();g.translate(0,.6);g.scale(.35,.4);
