@@ -234,14 +234,11 @@
    if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,name:q.name+(q.id===myId?" (you)":""),own:q.id===myId});continue}
    if((own?controls().up:q.up)&&playing())fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,performance.now());
    if(q.protected&&playing()){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,10,0,Math.PI*2);g.stroke();g.globalAlpha=1}
-   for(const dx of px<arena.left+12?[0,span]:px>arena.right-12?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);g.translate(0,.6);g.scale(.35,.4);
-    if(own?controls().up:q.up){g.fillStyle="#ff9b65";g.beginPath();g.moveTo(-5,12);g.lineTo(0,30);g.lineTo(5,12);g.fill()}
-    g.fillStyle=q.color;g.beginPath();g.moveTo(-7,1);g.lineTo(-13,16);g.lineTo(-5,13);g.moveTo(7,1);g.lineTo(13,16);g.lineTo(5,13);g.fill();
-    g.fillStyle="#e3ebf1";g.strokeStyle=q.color;g.lineWidth=2;g.beginPath();g.moveTo(0,-19);if(q.skin==="delta"){g.lineTo(11,12);g.lineTo(-11,12)}else{g.quadraticCurveTo(12,-7,8,10);g.lineTo(-8,10);g.quadraticCurveTo(-12,-7,0,-19)}g.closePath();g.fill();g.stroke();g.fillStyle=q.color;g.beginPath();g.arc(0,-5,4,0,Math.PI*2);g.fill();g.restore()}
+   for(const dx of px<arena.left+12?[0,span]:px>arena.right-12?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.color,q.skin,own?controls().up:q.up);g.restore()}
    g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-13));
   }
   fx.draw(g);g.restore();rocketAltitude(g,W,altitude);
-  if(playing()&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=.3+.2*Math.sin(performance.now()/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
+  if(playing()&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?.45:.3+.2*Math.sin(performance.now()/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
  }
  function frame(now){
   const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
