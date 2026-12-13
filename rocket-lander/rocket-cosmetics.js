@@ -21,7 +21,7 @@ const RocketCosmetics=(()=>{
  function preview(canvas,color,skinId,trailId,now=performance.now()){
   if(!canvas||!canvas.isConnected||!canvas.getClientRects().length)return;
   const reduced=!!motion?.matches;
-  const key=[color,skinId,trailId].join(":");
+  const key=[color,skinId,trailId,RocketRender.spriteState()].join(":");
   if(canvas.dataset.previewKey===key&&(reduced||now-Number(canvas.dataset.previewAt||0)<80))return;
   canvas.dataset.previewKey=key;canvas.dataset.previewAt=String(now);
   const g=canvas.getContext("2d");if(!g)return;
