@@ -1,7 +1,7 @@
 /* Local diagnostic harness, not an online game mode. */
 (function(){
  const $=id=>document.getElementById(id);
- const BUILD="lab-7";const encoder=new TextEncoder();
+ const BUILD="lab-8";const encoder=new TextEncoder();
  if(!globalThis.Box2D){$("status").textContent="Physics library did not load. Refresh and try again.";$("start").disabled=true;return}
  const E=multiplayerEngine(),P=rocketPhysics(),arena=RocketArenas.get("classic"),clock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP);
  const renderer=RocketRender.create($("field"),E.W,E.H,E.FLOOR),g=renderer.ctx,fx=rocketEffects(),fade=rocketPlatformFade(),perf=rocketPerformance($("field").parentElement,"stress lab",true);
@@ -40,7 +40,7 @@
   if(running)return;players=Number($("players").value);mode=$("mode").value;delay=Number($("delay").value);jitter=Number($("jitter").value);loss=Number($("loss").value);dropped=rejected=binaryCount=held=remoteFrames=0;bufferSamples=[];remote.reset();
   random=seeded(15485863);world=E.make(seeded(104729),mode,"classic");
   for(let i=0;i<players;i++)E.add(world,"bot"+i,"Bot "+(i+1),E.colors[i],RocketCosmetics.skinIds[i%RocketCosmetics.skinIds.length],i%2,RocketCosmetics.trailIds[i%RocketCosmetics.trailIds.length]);
-  wireEncoder=RocketWire.binaryEncoder();wireDecoder=RocketWire.binaryDecoder();clock.reset();client.reset();arrival.reset();perf.reset();fx.clear();fade.clear();prior.clear();queue=[];frames=[];cpu=[];sequence=delivered=sent=bytes=originalBytes=0;guestOld=guestState=lastSnapshot=null;
+  wireEncoder=RocketWire.safeEncoder();wireDecoder=RocketWire.safeDecoder();clock.reset();client.reset();arrival.reset();perf.reset();fx.clear();fade.clear();prior.clear();queue=[];frames=[];cpu=[];sequence=delivered=sent=bytes=originalBytes=0;guestOld=guestState=lastSnapshot=null;
   start=last=lastSend=lastReport=performance.now();lastDue=start;running=true;setControls(true);$("report").textContent="Collecting a 30-second sample…";$("status").textContent="Running — keep this tab visible.";const token=++generation;requestAnimationFrame(now=>frame(now,token))
  }
  function frame(now,token){
