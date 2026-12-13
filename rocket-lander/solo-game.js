@@ -19,7 +19,7 @@
  const speed=Math.hypot(s.vx,s.vy),left=s.old?Math.max(0,s.old.expires-s.t):0;
  setText("score",s.score.toLocaleString());setText("best",best.toLocaleString());setText("speed",Math.round(speed));setText("angle",Math.round(Math.abs(s.a)*180/Math.PI)+"°");setText("timer",s.old?left.toFixed(1)+"s":"—");
  $("speed").classList.toggle("safe",speed<=LAND_SPEED);$("speed").classList.toggle("danger",speed>LAND_SPEED);$("angle").classList.toggle("safe",Math.abs(s.a)<=MAX_TILT);$("timer").classList.toggle("danger",!!s.old&&left<1);
- setText("status",mode==="crashed"?"FLIGHT ENDED":s.old?"PLATFORM FADING — KEEP CONTACT TO SCORE":s.award|| (s.rest==="floor"?"LIFT OFF TO THE GREEN PLATFORM":"LAND ON THE GREEN PLATFORM"));
+ setText("status",mode==="crashed"?"FLIGHT ENDED":s.old?"PLATFORM FADING — KEEP CONTACT TO SCORE":s.award|| (s.rest==="floor"?"LIFT OFF TO THE LANDING PLATFORM":"LAND ON THE LANDING PLATFORM"));
  $("pause").disabled=!(mode==="play"||mode==="paused");setText("pause",mode==="paused"?"Resume":"Pause");
  }
  function spark(x,y,n,color){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=30+Math.random()*100;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.5+Math.random()*.4,max:.9,color,r:2+Math.random()*2})}}
