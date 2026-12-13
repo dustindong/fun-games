@@ -1,5 +1,5 @@
 (function game(){
- const $=id=>document.getElementById(id),prefix="rocket-lander-room-v6-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
+ const $=id=>document.getElementById(id),prefix="rocket-lander-room-v7-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects();let lastBeep="",lifetime=0;try{lifetime=Number(localStorage.getItem("rocket-lifetime-captures"))||0}catch{}
@@ -24,11 +24,11 @@
  }
  function inputAt(t){for(let i=inputHistory.length-1;i>=0;i--)if(inputHistory[i].time<=t)return inputHistory[i].k;return {}}
  function angleDiff(a,b){return Math.atan2(Math.sin(a-b),Math.cos(a-b))}
- function wrapDiff(a,b){return ((a-b+E.W/2)%E.W+E.W)%E.W-E.W/2}
+ function wrapDiff(a,b){const arena=RocketArenas.get(state?.settings?.arena),w=arena.right-arena.left;return ((a-b+w/2)%w+w)%w-w/2}
  function reconcile(q,old,target,now){
   if(q.dead){prediction=null;predAcc=0;return}
   const before=prediction&&old&&!old.dead?prediction.pose():null;
-  if(!prediction){prediction=E.predictor();predAcc=0}
+  if(!prediction){prediction=E.predictor(state.settings.arena);predAcc=0}
   prediction.reset(q,target,state.gravity,state.boost);
   const replay=Math.min(180,Math.max(0,rtt??0)),steps=Math.round(replay/(E.STEP*1000));
   for(let i=0;i<steps;i++)prediction.tick(inputAt(now-(steps-i)*E.STEP*1000));
@@ -65,7 +65,7 @@
  function publish(){if(!world)return;const m=makeSnapshot();accept(m);broadcast(m)}
  function resetWorld(){
   const roster=[...world.players.values()];
-  world=E.make(Math.random,match.settings.mode);for(let i=0;i<roster.length;i++){const p=roster[i];E.add(world,p.id,p.name,p.color,p.skin,i%2);world.players.get(p.id).ready=p.id===myId;}
+  world=E.make(Math.random,match.settings.mode,match.settings.arena);for(let i=0;i<roster.length;i++){const p=roster[i];E.add(world,p.id,p.name,p.color,p.skin,i%2);world.players.get(p.id).ready=p.id===myId;}
   finalResults=[];acc=0;lastTick=performance.now();clearInput();
  }
  function startMatch(){
@@ -100,8 +100,8 @@
  }
  function changeSettings(){
   if(!host||match.phase!=="lobby")return;
-  match.settings=M.settings({mode:$("mode-select").value,minutes:$("duration-select").value});
-  for(const p of world.players.values())p.ready=p.id===myId;
+  match.settings=M.settings({mode:$("mode-select").value,minutes:$("duration-select").value,arena:$("arena-select").value});
+  resetWorld();
   publish()
  }
  function clockText(ms){const seconds=Math.max(0,Math.ceil(ms/1000));return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")}
@@ -118,9 +118,12 @@
   $("match-timer").classList.toggle("danger",mode==="playing"&&ms<=30000);
   $("match-stage").textContent=mode==="lobby"?"Waiting to start":mode==="countdown"?"Get ready":mode==="playing"?(state.overtime?"Sudden death":"Round "+state.round):"Finished";
   $("match-overlay").hidden=mode==="playing";$("lobby-settings").hidden=mode!=="lobby";
-  $("mode-select").disabled=!host;$("duration-select").disabled=!host;
+  $("mode-select").disabled=!host;$("duration-select").disabled=!host;$("arena-select").disabled=!host;
   if(document.activeElement!==$("mode-select"))$("mode-select").value=settings.mode;
   if(document.activeElement!==$("duration-select"))$("duration-select").value=String(settings.minutes);
+  if(document.activeElement!==$("arena-select"))$("arena-select").value=settings.arena;
+  const arena=RocketArenas.get(settings.arena);if($("arena-description").textContent!==arena.description)$("arena-description").textContent=arena.description;
+  $("arena-name").textContent=arena.name;
   $("join-next").hidden=!!local||mode!=="lobby";$("join-next").disabled=pcount>=E.MAX;
   $("ready-button").hidden=!local||mode!=="lobby"||host;$("ready-button").textContent=local?.ready?"Not ready":"Ready up";
   $("color-select").disabled=!local;$("skin-select").disabled=!local;
@@ -214,30 +217,31 @@
  const render=RocketRender.create($("field"),E.W,E.H,E.FLOOR);
  function draw(){
   if(!state)return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
-  if(!render.prepare())return;
+  const arena=RocketArenas.get(state.settings.arena),span=arena.right-arena.left;
+  if(!render.prepare(state.settings.arena))return;
   const p=state.target,capturer=state.players.filter(q=>!q.dead&&q.contacts>0).sort((a,b)=>b.contacts-a.contacts)[0],progress=(capturer?.contacts||0)/E.CONTACT,x=p.x-p.w/2;
   g.save();g.translate(fx.offset(),fx.offset());
-  g.save();g.globalAlpha=Math.max(.2,1-progress);g.fillStyle=progress?"#a07839":"#244b48";g.fillRect(x,p.y,p.w,9);g.fillStyle=capturer?.color||"#79e5b5";g.fillRect(x,p.y-2,p.w,4);g.restore();
-  g.fillStyle=capturer?.color||"#79e5b5";g.fillRect(x,p.y+12,p.w*progress,3);g.fillStyle=capturer?.color||"#a5f6d0";g.font="600 11px monospace";g.textAlign="center";g.fillText(capturer?capturer.name+" "+Math.floor(progress*100)+"%":"LAND HERE",p.x,p.y-12);
+  RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress,capturer?capturer.name+" "+Math.floor(progress*100)+"%":"LAND HERE");
   const mix=host?1:Math.min(1,(performance.now()-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000))));
   const altitude=[];
   for(const q of state.players){
    if(q.dead)continue;const old=previous?.players.find(p=>p.id===q.id&&!p.dead);
-   const lerp=old&&Math.abs(old.x-q.x)<W/2&&Math.hypot(old.x-q.x,old.y-q.y)<150;
+   const lerp=old&&Math.abs(old.x-q.x)<span/2&&Math.hypot(old.x-q.x,old.y-q.y)<150;
    let px=lerp?old.x+(q.x-old.x)*mix:q.x,py=lerp?old.y+(q.y-old.y)*mix:q.y,angle=lerp?old.a+angleDiff(q.a,old.a)*mix:q.a;
    const own=!host&&q.id===myId&&prediction;
-   if(own){const p=prediction.pose();px=((p.x+correction.x)%W+W)%W;py=p.y+correction.y;angle=p.a+correction.a}
+   if(own){const p=prediction.pose();px=RocketArenas.wrap(p.x+correction.x,arena);py=p.y+correction.y;angle=p.a+correction.a}
    py=Math.max(-ROCKET_MAX_ALTITUDE,py);
    if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,name:q.name+(q.id===myId?" (you)":""),own:q.id===myId});continue}
    if((own?controls().up:q.up)&&playing())fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,performance.now());
    if(q.protected&&playing()){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,10,0,Math.PI*2);g.stroke();g.globalAlpha=1}
-   for(const dx of px<12?[0,W]:px>W-12?[0,-W]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);g.translate(0,.6);g.scale(.35,.4);
+   for(const dx of px<arena.left+12?[0,span]:px>arena.right-12?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);g.translate(0,.6);g.scale(.35,.4);
     if(own?controls().up:q.up){g.fillStyle="#ff9b65";g.beginPath();g.moveTo(-5,12);g.lineTo(0,30);g.lineTo(5,12);g.fill()}
     g.fillStyle=q.color;g.beginPath();g.moveTo(-7,1);g.lineTo(-13,16);g.lineTo(-5,13);g.moveTo(7,1);g.lineTo(13,16);g.lineTo(5,13);g.fill();
     g.fillStyle="#e3ebf1";g.strokeStyle=q.color;g.lineWidth=2;g.beginPath();g.moveTo(0,-19);if(q.skin==="delta"){g.lineTo(11,12);g.lineTo(-11,12)}else{g.quadraticCurveTo(12,-7,8,10);g.lineTo(-8,10);g.quadraticCurveTo(-12,-7,0,-19)}g.closePath();g.fill();g.stroke();g.fillStyle=q.color;g.beginPath();g.arc(0,-5,4,0,Math.PI*2);g.fill();g.restore()}
    g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-13));
   }
   fx.draw(g);g.restore();rocketAltitude(g,W,altitude);
+  if(playing()&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=.3+.2*Math.sin(performance.now()/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
  }
  function frame(now){
   const dt=Math.min(.1,Math.max(0,(now-lastTick)/1000));lastTick=now;
@@ -248,7 +252,7 @@
    fx.update(dt);draw();if(now-lastHud>100){lastHud=now;hud()}
   }else audio.stop();requestAnimationFrame(frame)
  }
- $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});
+ $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("color-select").addEventListener("change",()=>lobbyAction("color",$("color-select").value));$("skin-select").addEventListener("change",()=>{if($("skin-select").value!=="delta"||lifetime>=10)lobbyAction("skin",$("skin-select").value)});
  $("start-match").addEventListener("click",startMatch);$("rematch").addEventListener("click",returnLobby);
  $("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>leave("You left the room."));
  $("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(url());$("copy").textContent="Copied!";setTimeout(()=>$("copy").textContent="Copy invite link",1800)}catch{window.prompt("Copy invite link",url())}});
