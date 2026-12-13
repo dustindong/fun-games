@@ -47,7 +47,26 @@ const RocketWire=(()=>{
  }
  function binaryEncoder(){const e=streamEncoder();return {pack:m=>binaryEncode(e.pack(m))}}
  function binaryDecoder(){const d=streamDecoder();return {unpack:m=>d.unpack(binaryDecode(m))}}
- return {pack,unpack,streamEncoder,streamDecoder,binaryEncoder,binaryDecoder,version:"binary-6"};
+ function safeEncoder(){let signature="",generation=0;const e=binaryEncoder();return {pack(m){
+  const full=pack(m);if(full.t!=="s")return full;
+  const sig=JSON.stringify(full.p.map(row=>row.slice(0,6)));
+  if(sig!==signature){signature=sig;generation++}
+  const packet=e.pack(m);
+  if(packet instanceof ArrayBuffer){const out=new Uint8Array(packet.byteLength+5);out[0]=88;new DataView(out.buffer).setUint32(1,generation);out.set(new Uint8Array(packet),5);return out.buffer}
+  return {...packet,g:generation};
+ }}}
+ function safeDecoder(){let generation=null;const d=binaryDecoder();return {unpack(m){
+  if(m instanceof ArrayBuffer||ArrayBuffer.isView(m)){
+   const b=m instanceof ArrayBuffer?new Uint8Array(m):new Uint8Array(m.buffer,m.byteOffset,m.byteLength);
+   if(b[0]!==88)return d.unpack(m);
+   if(b.length<10||new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(1)!==generation)return null;
+   return d.unpack(b.subarray(5));
+  }
+  if(m?.t==="s"&&Number.isInteger(m.g)){const state=d.unpack(m);if(state)generation=m.g;return state}
+  if(m?.t==="sd"&&Number.isInteger(m.g)&&m.g!==generation)return null;
+  return d.unpack(m);
+ }}}
+ return {pack,unpack,streamEncoder,streamDecoder,binaryEncoder,binaryDecoder,safeEncoder,safeDecoder,version:"binary-8"};
 })();
 // Buffer remote poses on simulation time; leave local prediction and authoritative state untouched.
 function rocketRemoteBuffer(step){
