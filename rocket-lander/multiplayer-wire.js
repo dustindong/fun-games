@@ -7,7 +7,7 @@ const RocketWire=(()=>{
  function pack(m){if(m.t!=="state")return m;return {t:"s",d:stateKeys.map(k=>m[k]),p:m.players.map(p=>playerKeys.map(k=>{const v=p[k],scale=precision[k];return scale&&Number.isFinite(v)?Math.round(v*scale)/scale:v}))}}
  function unpack(m){if(m?.t!=="s")return m;if(!Array.isArray(m.d)||m.d.length!==stateKeys.length||!Array.isArray(m.p)||m.p.length>8||m.p.some(p=>!Array.isArray(p)||p.length!==playerKeys.length))return null;
   const s={t:"state"};stateKeys.forEach((k,i)=>s[k]=m.d[i]);s.players=m.p.map(row=>Object.fromEntries(playerKeys.map((k,i)=>[k,row[i]])));return s}
- return {pack,unpack};
+ return {pack,unpack,version:"precision-3"};
 })();
 // Buffer remote poses on simulation time; leave local prediction and authoritative state untouched.
 function rocketRemoteBuffer(step){
