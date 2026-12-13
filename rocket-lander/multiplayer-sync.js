@@ -1,8 +1,29 @@
 /* Peer transport and local prediction; host remains authoritative. */
 function rocketPeerTransport(connections,perf){
- function send(c,m){if(c?.open){try{c.send(m);perf.packet(m)}catch{}}}
- function broadcast(m){const packet=RocketWire.pack(m);for(const c of connections.values())if(c.joined&&(c.dataChannel?.bufferedAmount||0)<4096)send(c,c.wireEncoder?c.wireEncoder.pack(m):packet)}
- return {send,broadcast};
+ const LOW=2048,HIGH=4096,HARD=16384;
+ function backlog(c){return Math.max(c?.dataChannel?.bufferedAmount||0,(c?.bufferSize||0)*1024)}
+ function send(c,m){if(!c?.open)return false;try{c.send(m);perf.packet(m);return true}catch{return false}}
+ function broadcast(m){
+  const now=performance.now();let packet=null;
+  for(const c of connections.values()){
+   if(!c.joined||!c.open)continue;
+   const n=backlog(c);
+   const q=c.snapshotFlow||(c.snapshotFlow={level:0,last:0,skipped:0,sent:0,peak:0,healthySince:0});
+   q.peak=Math.max(q.peak,n);
+   if(n>=HIGH){q.level=n>=HARD?2:Math.max(1,q.level);q.healthySince=0;q.skipped++;continue}
+   if(n<=LOW){if(!q.healthySince)q.healthySince=now;if(now-q.healthySince>=1000)q.level=0}
+   else q.healthySince=0;
+   const interval=q.level===2?120:q.level===1?60:0;
+   if(now-q.last<interval){q.skipped++;continue}
+   // Never encode skipped states. The next successful packet after pressure uses an independent keyframe.
+   if(q.needsKeyframe&&c.makeWireEncoder){c.wireEncoder=c.makeWireEncoder();q.needsKeyframe=false}
+   if(q.skipped!==q.skippedAtSend&&c.makeWireEncoder)c.wireEncoder=c.makeWireEncoder();
+   const payload=c.wireEncoder?c.wireEncoder.pack(m):(packet||(packet=RocketWire.pack(m)));
+   if(send(c,payload)){q.last=now;q.sent++;q.skippedAtSend=q.skipped}else{q.needsKeyframe=true;q.skipped++}
+  }
+ }
+ function health(){let limited=0,peak=0;for(const c of connections.values()){if(!c.joined||!c.open)continue;if(c.snapshotFlow?.level||backlog(c)>=HIGH)limited++;peak=Math.max(peak,backlog(c))}return {limited,peak}}
+ return {send,broadcast,health,backlog};
 }
 function rocketClientPrediction(E){
  const clock=rocketStepClock(E.STEP);
