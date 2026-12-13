@@ -1,5 +1,5 @@
 function rocketAudio(button){
- const key="rocket-sound-muted";let musicMuted=false,musicVolume=.55,musicBus=null,musicSource=null,musicTrack="",wantedTrack="",musicBuffers=new Map();let muted=false,ctx=null,master=null,loop=null,filter=null,volume=null,noise=null,scoreBuffer=null,resuming=false,level=0,frequency=0;
+ const key="rocket-sound-muted";let musicMuted=false,musicVolume=.55,musicBus=null,musicSource=null,musicTrack="",wantedTrack="",musicFailedTrack="",musicBuffers=new Map();let muted=false,ctx=null,master=null,loop=null,filter=null,volume=null,noise=null,scoreBuffer=null,resuming=false,level=0,frequency=0;
  try{muted=localStorage.getItem(key)==="1";musicMuted=localStorage.getItem("rocket-music-muted")==="1";const v=localStorage.getItem("rocket-music-volume");if(v!==null&&Number.isFinite(Number(v)))musicVolume=Math.max(0,Math.min(1,Number(v)))}catch{}
  const Audio=window.AudioContext||window.webkitAudioContext;
  function label(){if(!button)return;button.disabled=!Audio;button.textContent=!Audio?"Sound unavailable":muted?"Sound off":"Sound on";button.setAttribute("aria-pressed",String(!muted&&!!Audio))}
@@ -46,9 +46,9 @@ function rocketAudio(button){
   musicBuffers.set(track,b);return b;
  }
  function music(track=""){
-  wantedTrack=track;if(!ctx||!musicBus)return;
+  if(wantedTrack!==track)musicFailedTrack="";wantedTrack=track;if(!ctx||!musicBus)return;
   const audible=!!track&&!musicMuted&&!document.hidden&&ctx.state==="running";
-  if(audible&&(!musicSource||musicTrack!==track)){if(musicSource){try{musicSource.stop()}catch{}musicSource.disconnect()}try{musicSource=ctx.createBufferSource();musicSource.buffer=musicBuffer(track);musicSource.loop=true;musicSource.connect(musicBus);musicSource.start();musicTrack=track}catch{musicSource=null;musicTrack=""}}
+  if(audible&&musicFailedTrack!==track&&(!musicSource||musicTrack!==track)){if(musicSource){try{musicSource.stop()}catch{}musicSource.disconnect()}try{musicSource=ctx.createBufferSource();musicSource.buffer=musicBuffer(track);musicSource.loop=true;musicSource.connect(musicBus);musicSource.start();musicTrack=track}catch{try{musicSource?.disconnect()}catch{}musicSource=null;musicTrack="";musicFailedTrack=track}}
   if(!audible&&musicSource){try{musicSource.stop()}catch{}musicSource.disconnect();musicSource=null;musicTrack=""}
   const target=audible?musicVolume*.48:0;if(musicBus._target!==target){musicBus._target=target;musicBus.gain.setTargetAtTime(target,ctx.currentTime,.12)}
  }
@@ -91,7 +91,7 @@ function rocketAudio(button){
  function musicLabel(){if(mb){mb.disabled=!Audio;mb.textContent=musicMuted?"Music off":"Music on";mb.setAttribute("aria-pressed",String(!musicMuted&&!!Audio))}if(slider)slider.value=String(Math.round(musicVolume*100))}
  // Only pages with a music control enable the independent soundtrack.
  if(!mb)musicMuted=true;
- mb?.addEventListener("click",()=>{musicMuted=!musicMuted;try{localStorage.setItem("rocket-music-muted",musicMuted?"1":"0")}catch{}if(!musicMuted)unlock();musicLabel();music(wantedTrack)});
+ mb?.addEventListener("click",()=>{musicMuted=!musicMuted;musicFailedTrack="";try{localStorage.setItem("rocket-music-muted",musicMuted?"1":"0")}catch{}if(!musicMuted)unlock();musicLabel();music(wantedTrack)});
  slider?.addEventListener("input",()=>{musicVolume=Math.max(0,Math.min(1,Number(slider.value)/100));try{localStorage.setItem("rocket-music-volume",String(musicVolume))}catch{}music(wantedTrack)});
  document.addEventListener("visibilitychange",()=>music(wantedTrack));musicLabel();
  label();return {move,stop,explosion,unlock,score,countdown,victory,music,ability};
