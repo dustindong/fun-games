@@ -1,5 +1,5 @@
 (function game(){
- const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v11-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
+ const {get:$,text:setText}=rocketDOM(),prefix="rocket-lander-room-v12-",pattern=/^[A-HJ-NP-Z2-9]{4}$/;
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects();let lastBeep="",lifetime=0;try{lifetime=Number(localStorage.getItem("rocket-lifetime-captures"))||0}catch{}
