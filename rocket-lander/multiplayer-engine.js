@@ -37,7 +37,7 @@ function multiplayerEngine(){
   }
   const shape=rocketShape();
 
-  p.body=body(s.world,D.b2Body.b2_dynamicBody,x/SCALE,FLOOR/SCALE-HALF_H/SCALE,shape,HULL_DENSITY,.4);
+  p.botKeys=null;p.body=body(s.world,D.b2Body.b2_dynamicBody,x/SCALE,FLOOR/SCALE-HALF_H/SCALE,shape,HULL_DENSITY,.4);
   s.byBody.set(p.body,p);Object.assign(p,{dead:false,spawnFrame:s.frame,protectedUntil:s.frame+60,contacts:0,lastImpact:-Infinity,lastAngle:0,lastScrape:-Infinity,scrape:0,input:{},lastInput:s.frame,preSpeed:0,preVx:0,preVy:0,reason:"",x,y:FLOOR-HALF_H,a:0,vx:0,vy:0,thrust:false});
  }
  function add(s,id,name,preferred,skin=RocketCosmetics.DEFAULT_SKIN,team=0,trailStyle=RocketCosmetics.DEFAULT_TRAIL){
@@ -55,6 +55,35 @@ function multiplayerEngine(){
   if(type==="brake"){b.SetLinearVelocity(new V(v.x*.2,v.y*.2));b.SetAngularVelocity(b.GetAngularVelocity()*.2)}
   if(type==="shield")p.protectedUntil=Math.max(p.protectedUntil,s.frame+120);
   b.SetAwake(true);p.abilityReady=s.frame+720;s.event={text:p.name+" · "+({boost:"Boost",brake:"Air brake",shield:"Shield"})[type],frame:s.frame};return true;
+ }
+ const botProfiles={easy:{speed:65,tilt:.48,reaction:12,noise:.16},normal:{speed:105,tilt:.68,reaction:6,noise:.07},hard:{speed:150,tilt:.85,reaction:3,noise:.025}};
+ function botControl(s,p,difficulty="normal"){
+  const profile=botProfiles[difficulty]||botProfiles.normal;
+  if(!p.body||p.dead||p.eliminated)return {};
+  const pos=p.body.GetPosition(),v=p.body.GetLinearVelocity(),x=pos.x*SCALE,y=pos.y*SCALE,vx=v.x*SCALE,vy=v.y*SCALE,a=norm(p.body.GetAngle()),av=p.body.GetAngularVelocity();
+  const clamp=(n,l,h)=>Math.max(l,Math.min(h,n)),span=s.arena.right-s.arena.left;
+  const dx=((s.target.x-x+span/2)%span+span)%span-span/2,landingY=s.target.y-HALF_H-1;
+  // Rise above the landing surface before approaching horizontally, then descend slowly.
+  const approach=Math.abs(dx)>23,above=y<landingY-22;
+  let goalY=approach?landingY-54:landingY,desiredVx=clamp(dx*1.7,-profile.speed,profile.speed);
+  if(!above&&y>landingY-6){goalY=landingY-65;desiredVx=clamp(dx*.6,-35,35)}
+  if(!approach&&Math.abs(dx)<12)desiredVx=dx*.8;
+  // Brake toward the target; steer away from solid terrain in the immediate flight path.
+  for(const o of s.arena.rocks){const ox=((o.x-x+span/2)%span+span)%span-span/2,oy=o.y-y;if(Math.abs(ox)<o.w/2+45&&Math.abs(oy)<o.h/2+52){if(oy<0&&Math.abs(ox)<o.w/2+22){desiredVx=(ox>0?-1:1)*profile.speed;goalY=Math.max(goalY,y-10)}else if(Math.abs(oy)<o.h/2+18){desiredVx=(ox>0?-1:1)*profile.speed;goalY=Math.min(goalY,y-45)}}}
+  const desiredVy=clamp((goalY-y)*1.8,-profile.speed,approach?45:25);
+  const ax=clamp((desiredVx-vx)*2.3,-170,170),ay=clamp((desiredVy-vy)*2.4,-190,130),gravity=s.gravity*SCALE;
+  const angle=clamp(Math.atan2(ax,Math.max(35,gravity-ay)),-profile.tilt,profile.tilt)+Math.sin(s.frame*.031+p.id.length)*profile.noise;
+  const turn=norm(angle-a)-av*.24,deadband=.065;
+  const up=Math.cos(a)>.25&&((gravity-ay)>gravity*.40)&&(vy>desiredVy-12||Math.abs(dx)>20&&Math.abs(a)>.12);
+  return {left:turn< -deadband,right:turn>deadband,up};
+ }
+ function driveBots(s,difficulty,powers){
+  for(const p of s.players.values())if(p.id.startsWith("cpu:")&&!p.dead&&!p.eliminated){
+   const profile=botProfiles[difficulty]||botProfiles.normal;
+   if(s.frame%profile.reaction===0||!p.botKeys)p.botKeys=botControl(s,p,difficulty);
+   input(s,p.id,p.botKeys);
+   if(powers&&difficulty!=="easy"&&s.frame>=p.abilityReady&&s.frame%30===0&&p.body){const v=p.body.GetLinearVelocity();if(v.Length()>30&&p.y>s.target.y-35)ability(s,p.id,"brake");else if(v.y>30&&p.y>FLOOR-85)ability(s,p.id,"shield")}
+  }
  }
  function step(s,powers=false){
   s.frame++;
@@ -128,5 +157,5 @@ function multiplayerEngine(){
   function pose(){const pos=rocket.GetPosition();return {x:RocketArenas.wrap(pos.x*SCALE,arena),y:pos.y*SCALE,a:norm(rocket.GetAngle())}}
   return {reset,tick,pose};
  }
- return {W,H,FLOOR,STEP,CONTACT,MAX,colors,make,add,remove,input,ability,step,snapshot,checkpoint,restore,predictor};
+ return {W,H,FLOOR,STEP,CONTACT,MAX,colors,make,add,remove,input,ability,driveBots,botControl,step,snapshot,checkpoint,restore,predictor};
 }
