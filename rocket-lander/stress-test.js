@@ -2,11 +2,12 @@
 (function(){
  const $=id=>document.getElementById(id);
  if(!globalThis.Box2D){$("status").textContent="Physics library did not load. Refresh and try again.";$("start").disabled=true;return}
- const E=multiplayerEngine(),arena=RocketArenas.get("classic"),clock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP);
+ const E=multiplayerEngine(),P=rocketPhysics(),arena=RocketArenas.get("classic"),clock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP);
  const renderer=RocketRender.create($("field"),E.W,E.H,E.FLOOR),g=renderer.ctx,fx=rocketEffects(),fade=rocketPlatformFade(),perf=rocketPerformance($("field").parentElement,"stress lab",true);
  let world=null,running=false,generation=0,start=0,last=0,lastSend=0,lastReport=0,queue=[],sequence=0,delivered=0,sent=0,bytes=0,originalBytes=0,frames=[],cpu=[],lastDue=0,delay=80,jitter=15,players=8,mode="classic",random,prior=new Map(),guestOld=null,guestState=null,lastSnapshot=null;
  function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
- function pilot(p,i,frame){const phase=(frame+i*17)%240,angle=p.a||0;
+ function pilot(p,i,frame){
+  if(i===0&&frame%360<120)return {up:false,left:false,right:false};const phase=(frame+i*17)%240,angle=p.a||0;
   return {up:phase<155&&(p.y>-180||Math.cos(angle)<0),left:angle>.45||phase>175&&phase<190&&i%2===0,right:angle<-.45||phase>175&&phase<190&&i%2===1};
  }
  function setControls(disabled){for(const id of ["players","mode","delay","jitter","start"])$(id).disabled=disabled;$("stop").disabled=!disabled}
@@ -21,7 +22,7 @@
    "Animation callbacks: "+frames.length+" · average "+(avg?Math.round(1000/avg):"—")+" FPS",
    "Frame intervals: p95 "+percentile(sorted,.95).toFixed(2)+" ms · max "+(sorted.at(-1)||0).toFixed(2)+" ms · >20 ms: "+frames.filter(x=>x>20).length,
    "Instrumented CPU work: p95 "+percentile(cp,.95).toFixed(2)+" ms · max "+(cp.at(-1)||0).toFixed(2)+" ms",
-   "Physics steps: "+s.frame+" · scores: "+scores+" · crashes: "+crashes,
+    "Physics steps: "+s.frame+" · scores (scripted landing attempts): "+scores+" · crashes: "+crashes,
    "Simulated outbound messages: "+sent+" · compact JSON: "+(bytes/1024).toFixed(1)+" KiB · guest snapshots delivered: "+delivered,
    "Original JSON equivalent: "+(originalBytes/1024).toFixed(1)+" KiB · reduction: "+(originalBytes?(100*(1-bytes/originalBytes)).toFixed(1):"0")+"%",
    "Guest snapshot jitter p95: "+(net.samples?net.jitter.toFixed(1)+" ms":"—")+" · longest gap: "+net.maxGap.toFixed(1)+" ms",
@@ -39,7 +40,7 @@
  function frame(now,token){
   if(!running||token!==generation)return;const dt=Math.min(.1,Math.max(0,(now-last)/1000)),raw=now-last;last=now;if(raw>0)frames.push(raw);
   perf.begin(now);let t=performance.now(),mark=perf.mark();
-  clock.advance(dt,()=>{prior.clear();let i=0;for(const p of world.players.values()){prior.set(p.id,{x:p.x,y:p.y,a:p.a});const k=pilot(p,i++,world.frame);E.input(world,p.id,k)}E.step(world)});
+  clock.advance(dt,()=>{if(world.frame%360===0){const p=world.players.get("bot0");if(p&&!p.dead&&p.body){p.body.SetPositionAndAngle(new P.V(world.target.x/P.SCALE,(world.target.y-P.HALF_H)/P.SCALE),0);p.body.SetLinearVelocity(new P.V(0,0));p.body.SetAngularVelocity(0);p.body.SetAwake(true)}}prior.clear();let i=0;for(const p of world.players.values()){prior.set(p.id,{x:p.x,y:p.y,a:p.a});const k=pilot(p,i++,world.frame);E.input(world,p.id,k)}E.step(world)});
   perf.endSection("simulation",mark);mark=perf.mark();
   if(now-lastSend>=30){
    lastSend=now;const s={...E.snapshot(world),seq:++sequence,settings:{arena:"classic",mode},matchPhase:"playing",round:1,remainingMs:Math.max(0,30000-(now-start)),spectators:[],results:[],overtime:false,reason:""};
