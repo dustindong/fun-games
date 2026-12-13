@@ -3,7 +3,7 @@
  if(!globalThis.Box2D||!globalThis.Peer){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
- const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),remote=rocketRemoteBuffer(E.STEP),{send,broadcast}=rocketPeerTransport(connections,perf);
+ const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),remote=rocketRemoteBuffer(E.STEP),{send,broadcast,health,backlog}=rocketPeerTransport(connections,perf);
  let sceneKey="",lobbySceneKey="";
  const INPUT_TIMEOUT=750,RECONNECT_MS=20000;let staleInput=false,signalRetry=0,retryAt=0,retryUntil=0,resumeKey="",guestConnect=null;const reserved=new Map(),expired=new Set();let migrationCheckpoint=null,lastCheckpointAt=0,migrationNominee=null,nomineeAckAt=0,claim=null,claimAt=0,migrated=false,migrationWait=0;const migratedSlots=new Set(),migrationProofs=new Map();let migrationEpoch=0,hostIdentity="host",signalLostAt=0,recoveryBannerUntil=0,guestHoldUntil=0;
  async function resumeProof(key){if(typeof key!=="string"||! /^[a-f0-9]{32}$/.test(key))return "";try{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")}catch{return ""}}
@@ -63,7 +63,7 @@
  function distributeCheckpoint(now=performance.now(),force=false){
   if(!host||!world||typeof E.checkpoint!=="function"||(!force&&now-lastCheckpointAt<1000))return;
   lastCheckpointAt=now;
-  const recipients=[...connections.values()].filter(c=>c.joined&&c.open&&c.migration&&c.proof&&!c.spectator&&(c.dataChannel?.bufferedAmount||0)<4096);
+  const recipients=[...connections.values()].filter(c=>c.joined&&c.open&&c.migration&&c.proof&&!c.spectator&&backlog(c)<2048);
   if(!recipients.length)return;
   const eligible=recipients.map(c=>c.peer).sort();
   const nominee=eligible[0]||null;if(nominee!==migrationNominee){migrationNominee=nominee;nomineeAckAt=0}
@@ -187,7 +187,7 @@
      c.name=n;c.spectator=m.watch===true||match.phase!=="lobby"||world.players.size>=E.MAX;
      if(!c.spectator&&!E.add(world,c.peer,n)){send(c,{t:"error",message:"Unable to join."});setTimeout(()=>c.close(),500);return}
      c.resume=typeof m.resume==="string"&&/^[a-f0-9]{32}$/.test(m.resume)?m.resume:"";}
-     c.migration=m.migration===1;c.wireEncoder=m.wire===8?RocketWire.safeEncoder():m.wire===6?RocketWire.binaryEncoder():m.wire===5?RocketWire.streamEncoder():null;c.joined=true;c.lastInputAt=performance.now();c.inputExpired=false;clearTimeout(timer);connections.set(c.peer,c);if(migrated){send(c,{t:"migration-resumed",room,epoch:migrationEpoch});send(c,{t:"migration-status",room,epoch:migrationEpoch,waiting:!!migrationWait})}publish();
+     c.migration=m.migration===1;c.makeWireEncoder=m.wire===8?RocketWire.safeEncoder:m.wire===6?RocketWire.binaryEncoder:m.wire===5?RocketWire.streamEncoder:null;c.wireEncoder=c.makeWireEncoder?c.makeWireEncoder():null;c.joined=true;c.lastInputAt=performance.now();c.inputExpired=false;clearTimeout(timer);connections.set(c.peer,c);if(migrated){send(c,{t:"migration-resumed",room,epoch:migrationEpoch});send(c,{t:"migration-status",room,epoch:migrationEpoch,waiting:!!migrationWait})}publish();
     }else if(c.joined&&connections.get(c.peer)===c){if(m.t==="migration-ack"){if(c.peer===migrationNominee&&Number.isSafeInteger(m.seq)&&m.seq<=sequence&&m.seq>=0)nomineeAckAt=performance.now()}else if(m.t==="leave"){c.resume="";c.close()}else if(m.t==="input"&&!migrationWait&&!signalLostAt&&!c.spectator&&match.phase==="playing"&&(match.overtime||performance.now()<match.endAt)){c.lastInputAt=performance.now();c.inputExpired=false;E.input(world,c.peer,m.k)}else if(m.t==="lobby"){if(c.spectator&&m.action==="play"&&match.phase==="lobby"&&E.add(world,c.peer,c.name)){c.spectator=false;publish()}else if(!c.spectator){applyLobby(c.peer,m.action,m.value);publish()}}else if(m.t==="ping"&&Number.isFinite(m.time))send(c,{t:"pong",time:m.time})}
    });
    function disconnected(){clearTimeout(timer);if(session!==token||connections.get(c.peer)!==c)return;connections.delete(c.peer);if(world){E.input(world,c.peer,{});if(c.resume){reserved.set(c.peer,{c,until:performance.now()+RECONNECT_MS});}else E.remove(world,c.peer);publish()}}
@@ -272,7 +272,7 @@
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
   setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":"Compete for the landing platform!");
   rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();recoveryHud(performance.now());
-  if(host){setText("connection",migrationWait?"Host changed · waiting for players":migrationNominee&&performance.now()-nomineeAckAt<3000&&nomineeAckAt>0?"Backup host ready":migrationNominee?"Preparing backup host…":"")}else{const age=performance.now()-receivedAt;setText("connection",retryUntil?"Reconnecting to host… "+Math.max(0,Math.ceil((retryUntil-performance.now())/1000))+"s":age>1500?"Connection interrupted · waiting for host":age>500?"Connection unstable · controls paused":rtt===null?"Measuring connection…":(rtt<100?"Good":rtt<200?"Fair":"Poor")+" connection · "+Math.round(rtt)+" ms ping")}
+  if(host){const flow=health();setText("connection",migrationWait?"Host changed · waiting for players":flow.limited?"Network congestion · adapting "+flow.limited+" connection"+(flow.limited===1?"":"s"):migrationNominee&&performance.now()-nomineeAckAt<3000&&nomineeAckAt>0?"Backup host ready":migrationNominee?"Preparing backup host…":"")}else{const age=performance.now()-receivedAt;setText("connection",retryUntil?"Reconnecting to host… "+Math.max(0,Math.ceil((retryUntil-performance.now())/1000))+"s":age>1500?"Connection interrupted · waiting for host":age>500?"Connection unstable · controls paused":rtt===null?"Measuring connection…":(rtt<100?"Good":rtt<200?"Fair":"Poor")+" connection · "+Math.round(rtt)+" ms ping")}
  }
  const render=RocketRender.create($("field"),E.W,E.H,E.FLOOR);
  function draw(now){
