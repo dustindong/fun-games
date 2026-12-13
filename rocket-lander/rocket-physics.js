@@ -11,7 +11,7 @@ function rocketPhysics(){
  function box(w,h){const p=new Poly();p.SetAsBox(w/2,h/2);return p}
 
  // 1.5x original hull dimensions; inverse-area density preserves mass.
- const HULL_DENSITY=.75/2.25,PLATFORM_W=22.5,PLATFORM_H=3.9;
+ const HULL_DENSITY=.75/2.25,PLATFORM_W=15,PLATFORM_H=2.6;
  function rocketShape(){
   const shape=new Poly();const points=[[-.6,-1.3],[-.5,-1.5],[0,-1.8],[.5,-1.5],[.6,-1.3],[1.2,.7],[.9,1.8],[-.9,1.8],[-1.2,.7]].map(([x,y])=>new V(x*1.5,y*1.5));shape.SetAsArray(points,points.length);
   return shape;
