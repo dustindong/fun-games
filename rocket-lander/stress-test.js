@@ -1,10 +1,11 @@
 /* Local diagnostic harness, not an online game mode. */
 (function(){
  const $=id=>document.getElementById(id);
- const BUILD="lab-4";const encoder=new TextEncoder();
+ const BUILD="lab-5";const encoder=new TextEncoder();
  if(!globalThis.Box2D){$("status").textContent="Physics library did not load. Refresh and try again.";$("start").disabled=true;return}
  const E=multiplayerEngine(),P=rocketPhysics(),arena=RocketArenas.get("classic"),clock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP);
  const renderer=RocketRender.create($("field"),E.W,E.H,E.FLOOR),g=renderer.ctx,fx=rocketEffects(),fade=rocketPlatformFade(),perf=rocketPerformance($("field").parentElement,"stress lab",true);
+ let wireEncoder,wireDecoder;
  let world=null,running=false,generation=0,start=0,last=0,lastSend=0,lastReport=0,queue=[],sequence=0,delivered=0,sent=0,bytes=0,originalBytes=0,frames=[],cpu=[],lastDue=0,delay=80,jitter=15,players=8,mode="classic",random,prior=new Map(),guestOld=null,guestState=null,lastSnapshot=null;
  function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
  function pilot(p,i,frame){
@@ -37,7 +38,7 @@
   if(running)return;players=Number($("players").value);mode=$("mode").value;delay=Number($("delay").value);jitter=Number($("jitter").value);
   random=seeded(15485863);world=E.make(seeded(104729),mode,"classic");
   for(let i=0;i<players;i++)E.add(world,"bot"+i,"Bot "+(i+1),E.colors[i],RocketCosmetics.skinIds[i%RocketCosmetics.skinIds.length],i%2,RocketCosmetics.trailIds[i%RocketCosmetics.trailIds.length]);
-  clock.reset();client.reset();arrival.reset();perf.reset();fx.clear();fade.clear();prior.clear();queue=[];frames=[];cpu=[];sequence=delivered=sent=bytes=originalBytes=0;guestOld=guestState=lastSnapshot=null;
+  wireEncoder=RocketWire.streamEncoder();wireDecoder=RocketWire.streamDecoder();clock.reset();client.reset();arrival.reset();perf.reset();fx.clear();fade.clear();prior.clear();queue=[];frames=[];cpu=[];sequence=delivered=sent=bytes=originalBytes=0;guestOld=guestState=lastSnapshot=null;
   start=last=lastSend=lastReport=performance.now();lastDue=start;running=true;setControls(true);$("report").textContent="Collecting a 30-second sample…";$("status").textContent="Running — keep this tab visible.";const token=++generation;requestAnimationFrame(now=>frame(now,token))
  }
  function frame(now,token){
@@ -47,11 +48,11 @@
   perf.endSection("simulation",mark);mark=perf.mark();
   if(now-lastSend>=30){
    lastSend=now;const s={...E.snapshot(world),seq:++sequence,settings:{arena:"classic",mode},matchPhase:"playing",round:1,remainingMs:Math.max(0,30000-(now-start)),spectators:[],results:[],overtime:false,reason:""};
-   const packet=RocketWire.pack(s),encoded=JSON.stringify(packet),original=JSON.stringify(s),packetBytes=encoder.encode(encoded).length,rawBytes=encoder.encode(original).length;for(let i=1;i<players;i++){sent++;bytes+=packetBytes;originalBytes+=rawBytes;perf.packet(packet)}
+   const packet=wireEncoder.pack(s),encoded=JSON.stringify(packet),original=JSON.stringify(s),packetBytes=encoder.encode(encoded).length,rawBytes=encoder.encode(original).length;for(let i=1;i<players;i++){sent++;bytes+=packetBytes;originalBytes+=rawBytes;perf.packet(packet)}
    const due=Math.max(lastDue,now+Math.max(0,delay/2+(random()*2-1)*jitter));lastDue=due;queue.push({due,encoded});
   }
   while(queue.length&&queue[0].due<=now){
-   const next=RocketWire.unpack(JSON.parse(queue.shift().encoded));guestOld=guestState;guestState=next;delivered++;arrival.record(next.frame,now);perf.packet(next);
+   const next=wireDecoder.unpack(JSON.parse(queue.shift().encoded));guestOld=guestState;guestState=next;delivered++;arrival.record(next.frame,now);perf.packet(next);
    const q=next.players[0];client.reconcile(q,guestOld?.players[0],next.target,now,next.settings,next.gravity,next.boost,delay);
   }
   const p0=world.players.get("bot0"),k=pilot(p0,0,world.frame);client.record(now,k);client.advance(dt,k);client.pose(arena);
