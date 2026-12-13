@@ -83,10 +83,10 @@ function multiplayerEngine(){
   body(world,D.b2Body.b2_staticBody,W/(2*SCALE),FLOOR/SCALE+1.6,box(W/SCALE,3.2),1,.4);
   for(const o of arena.rocks)body(world,D.b2Body.b2_staticBody,o.x/SCALE,o.y/SCALE,box(o.w/SCALE,o.h/SCALE),1,.35);
   const rocket=body(world,D.b2Body.b2_dynamicBody,W/(2*SCALE),FLOOR/SCALE-HALF_H/SCALE,rocketShape(),HULL_DENSITY,.4);
-  let platform=null,goalId=null,boost=1;
+  let platform=null,goalId=null,boost=1,lastX=null,lastY=null,lastGravity=arena.gravity;
   function reset(q,target,gravity=40,power=1){
-   if(goalId!==target.id){if(platform)world.DestroyBody(platform);platform=body(world,D.b2Body.b2_staticBody,target.x/SCALE,target.y/SCALE+PLATFORM_H/2,box(PLATFORM_W,PLATFORM_H),1,.2);goalId=target.id}
-   platform.SetPosition(new V(target.x/SCALE,target.y/SCALE+PLATFORM_H/2));world.SetGravity(new V(0,gravity));boost=power;
+   if(goalId!==target.id){if(platform)world.DestroyBody(platform);platform=body(world,D.b2Body.b2_staticBody,target.x/SCALE,target.y/SCALE+PLATFORM_H/2,box(PLATFORM_W,PLATFORM_H),1,.2);goalId=target.id;lastX=target.x;lastY=target.y}
+   if(target.x!==lastX||target.y!==lastY){platform.SetPosition(new V(target.x/SCALE,target.y/SCALE+PLATFORM_H/2));lastX=target.x;lastY=target.y}if(gravity!==lastGravity){world.SetGravity(new V(0,gravity));lastGravity=gravity}boost=power;
    rocket.SetPositionAndAngle(new V(q.x/SCALE,q.y/SCALE),q.a);
    rocket.SetLinearVelocity(new V(q.vx/SCALE,q.vy/SCALE));limitRocketAltitude(rocket,SCALE,V);rocket.SetAngularVelocity(q.av||0);rocket.SetAwake(true);world.ClearForces();
   }
