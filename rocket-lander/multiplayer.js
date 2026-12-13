@@ -33,6 +33,7 @@
  function clearInput(){audio.stop();keys.clear();const captured=[...pointers.keys()];pointers.clear();for(const b of document.querySelectorAll("[data-key]")){b.classList.remove("held");for(const id of captured)try{if(b.hasPointerCapture(id))b.releasePointerCapture(id)}catch{}}sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=practice?"LOCAL":room;$("role").textContent=practice?"Offline practice · CPU opponents":host?"You are hosting · Keep this tab open":"Connected to host";$("copy").hidden=practice;history.replaceState(null,"",practice?location.pathname:"?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
+  delete $("game").dataset.screen;$("game").classList.remove("recovering");
   launchUntil=scoreUntil=0;announcedRound=-1;
   clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();removedPeers.clear();roomPolicy={locked:false,spectators:true};moderationSignature="";migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
@@ -203,8 +204,21 @@
   const total=rows.reduce((a,p)=>a+p.score,0),crashes=rows.reduce((a,p)=>a+p.crashes,0),mine=rows.find(p=>p.id===myId);
   panel.textContent=rows.length+" pilots · "+total+" total points · "+crashes+" crashes"+(mine?" · Your rank #"+mine.rank:"");
  }
+ function syncMatchScreen(mode){
+  const game=$("game"),screen=$("match-screen"),overlay=$("match-overlay"),stage=$("field").parentElement,previousScreen=game.dataset.screen;
+  const separate=mode==="lobby"||mode==="finished",parent=separate?screen:stage;
+  if(overlay.parentElement!==parent)parent.append(overlay);
+  screen.hidden=!separate;game.dataset.screen=mode;
+  setText("match-eyebrow",mode==="lobby"?"Match setup":mode==="finished"?"Match complete":"Rocket Lander Party");
+  setText("roster-title",mode==="lobby"?"Players":"Leaderboard");setText("roster-caption",mode==="lobby"?"ROOM ROSTER":"LIVE RANKINGS");
+  if(previousScreen!==mode&&!game.classList.contains("recovering")){
+   if(separate){$("match-title").focus({preventScroll:true});window.scrollTo(0,0)}
+   else if(mode==="countdown"||mode==="playing")$("field").focus({preventScroll:true});
+  }
+ }
  function matchHud(){
   const mode=state.matchPhase,ms=remainingNow(),local=localPlayer(),settings=state.settings;
+  syncMatchScreen(mode);
   setText("match-timer",state.overtime&&mode==="playing"?"OT":mode==="countdown"?clockText(settings.minutes*60000):clockText(ms));
   $("match-timer").classList.toggle("danger",mode==="playing"&&ms<=30000);
   setText("match-stage",mode==="lobby"?"Waiting to start":mode==="countdown"?"Get ready":mode==="playing"?(state.overtime?"Sudden death":"Round "+state.round):"Finished");
@@ -215,7 +229,7 @@
    $("join-next").hidden=true;$("ready-button").hidden=true;$("start-match").hidden=true;
   }
   $("rematch").hidden=!(host&&mode==="finished");$("final-ranks").hidden=mode!=="finished";if($("post-match"))$("post-match").hidden=mode!=="finished";
-  setText("match-title",mode==="lobby"?"Ready to launch?":mode==="countdown"?String(Math.max(1,Math.ceil(ms/1000))):mode==="finished"?state.reason:"");
+  setText("match-title",mode==="lobby"?(settings.practice?"Practice setup":"Ready to launch?"):mode==="countdown"?String(Math.max(1,Math.ceil(ms/1000))):mode==="finished"?state.reason:"");
   if(mode==="countdown")setText("match-copy","Get ready to fly!");
   const beep=mode==="countdown"?"start-"+Math.ceil(ms/1000):mode==="playing"&&!state.overtime&&ms<=10000&&ms>0?"end-"+Math.ceil(ms/1000):"";
   if(beep&&beep!==lastBeep){audio.countdown();lastBeep=beep}
@@ -306,7 +320,7 @@
  }
  function rankRows(ranked){
   const sorted=state.matchPhase==="finished"?state.results:ranked.map(p=>({...playersById.get(p.id),...p}));
-  const signature=JSON.stringify(sorted.map(p=>[p.id,p.name,p.color,p.score,p.crashes,p.dead,p.ready,p.rank,p.teamScore,p.eliminated]));
+  const signature=JSON.stringify([state.matchPhase,state.settings.mode,sorted.map(p=>[p.id,p.name,p.color,p.score,p.crashes,p.dead,p.ready,p.rank,p.team,p.teamScore,p.eliminated])]);
   if(signature===rankSignature)return;rankSignature=signature;
   const rows=sorted.map((p,i)=>{
    const leading=p.rank===1&&p.score>0,rank=p.rank;
@@ -314,8 +328,8 @@
    const n=document.createElement("span");n.textContent="#"+rank;
    const dot=document.createElement("span");dot.className="dot";dot.style.background=p.color;
    const label=document.createElement("span");label.className="player-name";label.textContent=p.name+(p.id===myId?" (you)":"");label.title=label.textContent;
-   const score=document.createElement("span");score.className="score";score.textContent=state.settings.mode==="team"?p.teamScore+" team":p.score.toLocaleString();
-   const meta=document.createElement("small");meta.textContent=state.matchPhase==="lobby"?(p.ready?"Ready":"Not ready"):(state.settings.mode==="survival"?p.lives+" lives · ":state.settings.mode==="team"?(p.team===0?"Blue · ":"Orange · "):"")+(leading?(sorted.filter(q=>q.score===p.score).length>1?"Tied lead · ":"Leading · "):"")+p.crashes+" crash"+(p.crashes===1?"":"es")+(p.eliminated?" · Eliminated":p.dead?" · Respawning":"");
+   const score=document.createElement("span");score.className="score";score.textContent=state.matchPhase==="lobby"?(p.id.startsWith("cpu:")?"CPU":p.id===myId?"You":""):(state.settings.mode==="team"?p.teamScore+" team":p.score.toLocaleString());
+   const meta=document.createElement("small");meta.textContent=state.matchPhase==="lobby"?(p.ready?"Ready":"Not ready")+(state.settings.mode==="team"?" · "+(p.team===0?"Blue":"Orange"):""):(state.settings.mode==="survival"?p.lives+" lives · ":state.settings.mode==="team"?(p.team===0?"Blue · ":"Orange · "):"")+(leading?(sorted.filter(q=>q.score===p.score).length>1?"Tied lead · ":"Leading · "):"")+p.crashes+" crash"+(p.crashes===1?"":"es")+(p.eliminated?" · Eliminated":p.dead?" · Respawning":"");
    row.append(n,dot,label,score,meta);RocketArcadeHUD.paint(score);return row;
   });
   $("ranks").replaceChildren(...rows);
@@ -328,6 +342,7 @@
   else if(!host&&retryUntil){title=claim?"Recovering the room":"Reconnecting to host";copy=claim?"Attempting to take over as host.":"Waiting for the host or a backup player. Controls are paused.";seconds=Math.max(0,Math.ceil((retryUntil-now)/1000))}
   else if(!host&&guestHoldUntil){title="Restoring the match";copy="A new host is ready. Waiting for remaining players."}
   else if(!host&&staleInput){title="Connection unstable";copy="Controls are paused until updates resume."}
+  $("game").classList.toggle("recovering",!!title);if(title)$("match-screen").hidden=true;else $("match-screen").hidden=!(state?.matchPhase==="lobby"||state?.matchPhase==="finished");
   panel.hidden=!title;setText("recovery-title",title);setText("recovery-copy",copy);setText("recovery-time",seconds===null?"":seconds+"s remaining");
   const banner=$("recovery-banner");if(banner){banner.hidden=!!title||now>=recoveryBannerUntil;setText("recovery-banner",host?"Room recovered · You are the host":"Room recovered · Connected to the new host")}
   const matchOverlay=$("match-overlay");if(title&&matchOverlay)matchOverlay.hidden=true;
@@ -351,7 +366,7 @@
  }
  const render=RocketRender.create($("field"),E.W,E.H,E.FLOOR);
  function draw(now){
-  if(!state)return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
+  if(!state||((state.matchPhase==="lobby"||state.matchPhase==="finished")&&!$("game").classList.contains("recovering")))return;const W=E.W,H=E.H,FLOOR=E.FLOOR;
   const arena=RocketArenas.get(state.settings.arena),span=arena.right-arena.left;
   const key=lobbySceneKey;
   if(key&&key===sceneKey&&!render.needsRefresh(state.settings.arena))return;
@@ -402,7 +417,7 @@
   }else audio.stop();perf.finish(now,rtt,!host&&perf.enabled&&state?.matchPhase==="playing"?()=>arrival.summary(now):null);requestAnimationFrame(frame)
  }
  $("lobby-settings").addEventListener("focusout",()=>lobbyUI.invalidate());
- $("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("skin-select").addEventListener("change",()=>changeCosmetic("skin","skin-select"));$("trail-select").addEventListener("change",()=>changeCosmetic("trail","trail-select"));
+ for(const b of document.querySelectorAll(".mode-card[data-mode]"))b.addEventListener("click",()=>{if(!host||!world||migrationWait||signalLostAt||match.phase!=="lobby"||!M.MODES.includes(b.dataset.mode)||match.settings.mode===b.dataset.mode)return;$("mode-select").value=b.dataset.mode;changeSettings()});$("mode-select").addEventListener("change",changeSettings);$("duration-select").addEventListener("change",changeSettings);$("arena-select").addEventListener("change",changeSettings);$("join-next").addEventListener("click",()=>lobbyAction("play",true));$("ready-button").addEventListener("click",()=>lobbyAction("ready",!localPlayer()?.ready));$("skin-select").addEventListener("change",()=>changeCosmetic("skin","skin-select"));$("trail-select").addEventListener("change",()=>changeCosmetic("trail","trail-select"));
  $("start-match").addEventListener("click",startMatch);$("rematch").addEventListener("click",returnLobby);
  $("room-lock")?.addEventListener("change",e=>{if(host&&world){roomPolicy.locked=e.target.checked;publish()}});$("room-spectators")?.addEventListener("change",e=>{if(host&&world){roomPolicy.spectators=e.target.checked;publish()}});$("cancel-match")?.addEventListener("click",cancelMatch);
  $("practice").addEventListener("click",practiceRoom);$("bot-count").addEventListener("change",e=>setBots(e.target.value));$("bot-difficulty").addEventListener("change",changeSettings);$("create").addEventListener("click",create);$("join").addEventListener("click",join);$("leave").addEventListener("click",()=>{if(host){for(const c of connections.values())send(c,{t:"room-closed"});leave(practice?"Practice ended.":"You ended the room.")}else{send(hostConn,{t:"leave"});leave("You left the room.")}});
