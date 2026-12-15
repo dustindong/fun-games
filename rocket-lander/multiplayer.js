@@ -4,6 +4,7 @@
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
  const log=rocketAchievements($);
+ for(const [id,[title]] of Object.entries(RocketModes.descriptions))$("mode-select").add(new Option(title,id));
  const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),remote=rocketRemoteBuffer(E.STEP),{send,broadcast,health,backlog}=rocketPeerTransport(connections,perf);
  let sceneKey="",lobbySceneKey="";
  const INPUT_TIMEOUT=750,RECONNECT_MS=20000;let staleInput=false,signalRetry=0,retryAt=0,retryUntil=0,resumeKey="",guestConnect=null;const reserved=new Map(),expired=new Set();let roomPolicy={locked:false,spectators:true},moderationSignature="";const removedPeers=new Set();let migrationCheckpoint=null,lastCheckpointAt=0,migrationNominee=null,nomineeAckAt=0,claim=null,claimAt=0,migrated=false,migrationWait=0;const migratedSlots=new Set(),migrationProofs=new Map();let migrationEpoch=0,hostIdentity="host",signalLostAt=0,recoveryBannerUntil=0,guestHoldUntil=0;
@@ -19,7 +20,7 @@
  function code(){const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>alphabet[x%alphabet.length]).join("")}
  function url(){return location.origin+location.pathname+"?room="+room}
  function controls(){return rocketControls(keys,pointers)}
- function captureFrames(){return state?.settings?.mode==="rush"?45:state?.settings?.mode==="king"?180:E.CONTACT}
+ function captureFrames(){return ["rush","rescue"].includes(state?.settings?.mode)?45:state?.settings?.mode==="king"?180:E.CONTACT}
  function playing(){return !migrationWait&&!guestHoldUntil&&!staleInput&&!signalLostAt&&state?.matchPhase==="playing"&&(state.overtime||remainingNow()>0)}
  let playersById=new Map(),previousById=new Map(),capturingPlayer=null,hostBefore=new Map();
  function localPlayer(){return playersById.get(myId)}
@@ -34,6 +35,8 @@
  function clearInput(){audio.stop();keys.clear();const captured=[...pointers.keys()];pointers.clear();for(const b of document.querySelectorAll("[data-key]")){b.classList.remove("held");for(const id of captured)try{if(b.hasPointerCapture(id))b.releasePointerCapture(id)}catch{}}sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=practice?"LOCAL":room;$("role").textContent=practice?"Offline practice · CPU opponents":host?"You are hosting · Keep this tab open":"Connected to host";$("copy").hidden=practice;history.replaceState(null,"",practice?location.pathname:"?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
+  $("game").classList.remove("in-round","flight-active","spectator-view");
+  delete $("game").dataset.phase;
   announcedRound=-1;
   clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();removedPeers.clear();roomPolicy={locked:false,spectators:true};moderationSignature="";migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
@@ -59,18 +62,19 @@
      fx.burst(p,p.id===myId);
      if(p.id===myId){own=true;clearInput()}else other=true;
     }
-    if(p.score>old.score){
+    const game=m.target.game;
+    const captured=game?.mode==="territory"?
+     RocketModes.pilot(game,p.id)?.claims>RocketModes.pilot(state.target.game,p.id)?.claims:
+     game?.mode!=="tag"&&game?.mode!=="lava"&&p.score>old.score;
+    if(captured){
      fx.point(p);
-     if(p.id===myId){
-      // A Clean Flight bonus is still just one platform.
-      log.capture(m.settings.arena);audio.score();
-     }
+     if(p.id===myId){log.capture(m.settings.arena);audio.score()}
     }
    }
    if(own||other)audio.explosion(own?1:.5);
   }
   if(!changed&&m.matchPhase==="playing"&&state.target.id!==m.target.id){perf.capture();fade.start(state.target)}
-  if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing"&&state?.matchPhase==="countdown"&&announcedRound!==m.round){announcedRound=m.round;audio.countdown(true)}}
+  if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&(m.settings.mode==="rescue"?q&&m.target.game.saved>=RocketModes.mission:m.results.some(p=>p.id===myId&&p.rank===1))){audio.victory()}if(m.matchPhase==="playing"&&state?.matchPhase==="countdown"&&announcedRound!==m.round){announcedRound=m.round;audio.countdown(true)}}
   previous=changed?null:state;previousById=changed?new Map():playersById;
   playersById=new Map();capturingPlayer=null;
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
@@ -107,7 +111,7 @@
  function resetWorld(){
   hostBefore.clear();client.reset();
   const roster=[...world.players.values()];
-  world=E.make(Math.random,match.settings.mode,match.settings.arena);for(let i=0;i<roster.length;i++){const p=roster[i];E.add(world,p.id,p.name,p.color,p.skin,p.team,p.trailStyle);world.players.get(p.id).ready=p.id===myId||isBot(p.id);}
+  world=E.make(Math.random,match.settings.mode,match.settings.arena,match.settings.minutes);for(let i=0;i<roster.length;i++){const p=roster[i];E.add(world,p.id,p.name,p.color,p.skin,p.team,p.trailStyle);world.players.get(p.id).ready=p.id===myId||isBot(p.id);}
   finalResults=[];hostClock.reset();lastTick=performance.now();clearInput();
  }
  function isBot(id){return typeof id==="string"&&id.startsWith("cpu:")}
@@ -162,7 +166,7 @@
   resetWorld();publish();
  }
  function updateMatch(now,dt){
-  const before=match.phase;M.advance(match,now,[...world.players.values()]);
+  const before=match.phase;M.advance(match,now,[...world.players.values()],world.game);
   if(before!==match.phase){hostClock.reset();clearInput();if(match.phase==="finished")finishMatch();else publish()}
   if(match.phase!=="playing")return;
   E.input(world,myId,controls());
@@ -170,7 +174,7 @@
   hostClock.advance(before==="playing"?dt:0,()=>{
    hostBefore.clear();for(const p of world.players.values())if(!p.dead)hostBefore.set(p.id,{x:p.x,y:p.y,a:p.a});
    E.driveBots(world,match.settings.botDifficulty);E.step(world);
-   if(match.settings.mode==="race"||match.settings.mode==="survival"||match.overtime){M.advance(match,now,[...world.players.values()]);if(match.phase==="finished")finishMatch()}
+   if(["race","survival","lava","rescue"].includes(match.settings.mode)||match.overtime){M.advance(match,now,[...world.players.values()],world.game);if(match.phase==="finished")finishMatch()}
   },()=>match.phase==="playing");
  }
  function finishMatch(){finalResults=M.results(E.snapshot(world).players,match.settings.mode);clearInput();publish()}
@@ -220,15 +224,19 @@
  function renderMatchSummary(rows){
   const panel=$("match-summary");if(!panel)return;
   const total=rows.reduce((a,p)=>a+p.score,0),crashes=rows.reduce((a,p)=>a+p.crashes,0),mine=rows.find(p=>p.id===myId);
-  panel.textContent=rows.length+" pilots · "+total+" total points · "+crashes+" crashes"+(mine?" · Your rank #"+mine.rank:"");
+  panel.textContent=rows.length+" pilots · "+total+" total points · "+crashes+" crashes"+(mine&&state.settings.mode!=="rescue"?" · Your rank #"+mine.rank:"");
  }
  function matchHud(){
   const mode=state.matchPhase,ms=remainingNow(),local=localPlayer(),settings=state.settings;
+  const game=$("game");
+  game.classList.toggle("in-round",mode==="playing"||mode==="countdown");
+  if(game.dataset.phase!==mode)game.dataset.phase=mode;
   setText("match-timer",state.overtime&&mode==="playing"?"OT":mode==="countdown"?clockText(settings.minutes*60000):clockText(ms));
   $("match-timer").classList.toggle("danger",mode==="playing"&&ms<=30000);
   setText("match-stage",mode==="lobby"?"Waiting to start":mode==="countdown"?"Get ready":mode==="playing"?(state.overtime?"Sudden death":"Round "+state.round):"Finished");
   $("match-overlay").hidden=mode==="playing";$("match-overlay").dataset.phase=mode;$("lobby-settings").hidden=mode!=="lobby";
-  setText("arena-name",RocketArenas.get(settings.arena).name);
+  const modeName=RocketModes.descriptions[settings.mode]?.[0];
+  setText("arena-name",RocketArenas.get(settings.arena).name+(modeName?" · "+modeName:""));
   if(mode==="lobby")lobbyUI.update(state,local,host,myId);
   else {
    $("join-next").hidden=true;$("ready-button").hidden=true;$("start-match").hidden=true;
@@ -240,11 +248,12 @@
   if(beep&&beep!==lastBeep){audio.countdown();lastBeep=beep}
   const sig=mode==="finished"?JSON.stringify([state.round,state.results]):"";
   if(mode==="finished"){
-   const winners=state.results.filter(p=>p.rank===1);$("match-overlay").dataset.outcome=winners.some(p=>p.id===myId)?"winner":"results";
-   setText("match-copy",winners.length?(settings.mode==="team"?(new Set(winners.map(p=>p.team)).size>1?"Teams tied":"Team "+(winners[0].team===0?"Blue":"Orange")+" wins")+" · "+winners[0].teamScore+" pts":winners.map(p=>p.name).join(", ")+(winners.length>1?" tie!":" wins!")+" · "+winners[0].score+" pts"):"No finishers.");
+   const coop=settings.mode==="rescue",saved=state.target.game?.saved||0;
+   const winners=state.results.filter(p=>p.rank===1&&(!coop||saved>=RocketModes.mission));$("match-overlay").dataset.outcome=winners.some(p=>p.id===myId)?"winner":"results";
+   setText("match-copy",coop?"Crew total · "+saved+" / "+RocketModes.mission+" rescued":winners.length?(settings.mode==="team"?(new Set(winners.map(p=>p.team)).size>1?"Teams tied":"Team "+(winners[0].team===0?"Blue":"Orange")+" wins")+" · "+winners[0].teamScore+" pts":winners.map(p=>p.name).join(", ")+(winners.length>1?" tie!":" wins!")+" · "+winners[0].score+" pts"):"No finishers.");
    if(sig!==matchSignature){
     renderAwards(state.results);renderMatchSummary(state.results);
-    const rows=state.results.map(p=>{const row=document.createElement("div");row.className="result-row";const rank=document.createElement("span");rank.textContent="#"+p.rank;const n=document.createElement("span");n.textContent=p.name+(p.id===myId?" (you)":"")+" · "+p.crashes+" crashes · "+Math.floor(p.longest/60)+"s survival";n.style.color=p.color;n.title=n.textContent;const score=document.createElement("strong");score.textContent=p.score+" pts";row.append(rank,n,score);RocketArcadeHUD.paint(score);return row});$("final-ranks").replaceChildren(...rows)
+    const rows=state.results.map(p=>{const row=document.createElement("div");row.className="result-row";const rank=document.createElement("span");rank.textContent=coop?"★":"#"+p.rank;const n=document.createElement("span");n.textContent=p.name+(p.id===myId?" (you)":"")+" · "+p.crashes+" crashes · "+Math.floor(p.longest/60)+"s survival";n.style.color=p.color;n.title=n.textContent;const score=document.createElement("strong");score.textContent=p.score+" pts";row.append(rank,n,score);RocketArcadeHUD.paint(score);return row});$("final-ranks").replaceChildren(...rows)
    }
   }
   matchSignature=sig;
@@ -328,9 +337,9 @@
   const signature=JSON.stringify(sorted.map(p=>[p.id,p.name,p.color,p.score,p.crashes,p.dead,p.ready,p.rank,p.teamScore,p.eliminated]));
   if(signature===rankSignature)return;rankSignature=signature;
   const rows=sorted.map((p,i)=>{
-   const leading=p.rank===1&&p.score>0,rank=p.rank;
+   const leading=state.settings.mode!=="rescue"&&p.rank===1&&p.score>0,rank=p.rank;
    const row=document.createElement("div");row.className="rank"+(leading?" leading":"");
-   const n=document.createElement("span");n.textContent="#"+rank;
+   const n=document.createElement("span");n.textContent=state.settings.mode==="rescue"?"★":"#"+rank;
    const dot=document.createElement("span");dot.className="dot";dot.style.background=p.color;
    const label=document.createElement("span");label.className="player-name";label.textContent=p.name+(p.id===myId?" (you)":"");label.title=label.textContent;
    const score=document.createElement("span");score.className="score";score.textContent=state.settings.mode==="team"?p.teamScore+" team":p.score.toLocaleString();
@@ -361,10 +370,13 @@
   const key=JSON.stringify([state.settings.mode,state.players.map(q=>[q.id,q.name,q.color,q.skin,q.team,q.score,q.crashes,q.eliminated,q.eliminatedAt])]);
   if(key!==rankKey){rankKey=key;rankedCache=M.results(state.players,state.settings.mode)}
   const ranked=rankedCache;
-  setText("score",p?p.score.toLocaleString():"—");setText("position",p?"#"+(ranked.find(q=>q.id===myId)?.rank||1):"—");
-  setText("progress",p?Math.floor(p.contacts/captureFrames()*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
+  const special=ModeDisplay.hud(state,p),coop=state.settings.mode==="rescue";
+  setText("rank-label",coop?"Aboard":"Rank");
+  setText("objective-label",special?special[0]:"Capture");
+  setText("score",p?p.score.toLocaleString():"—");setText("position",p?coop?(state.target.game.carrier===myId?"Yes":"No"):"#"+(ranked.find(q=>q.id===myId)?.rank||1):"—");
+  setText("progress",special?special[1]:p?Math.floor(p.contacts/captureFrames()*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
-  setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":holding?"Hold contact to score":p.contacts>0?"Capture paused · Return to the pad":"Compete for the landing platform!");
+  setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":special?special[2]:holding?"Hold contact to score":p.contacts>0?"Capture paused · Return to the pad":"Compete for the landing platform!");
   rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();recoveryHud(performance.now());
   if(host){const flow=health();setText("connection",practice?"Local practice · No network required":migrationWait?"Host changed · waiting for players":flow.limited?"Network congestion · adapting "+flow.limited+" connection"+(flow.limited===1?"":"s"):migrationNominee&&performance.now()-nomineeAckAt<3000&&nomineeAckAt>0?"Backup host ready":migrationNominee?"Preparing backup host…":"")}else{const age=performance.now()-receivedAt;setText("connection",retryUntil?"Reconnecting to host… "+Math.max(0,Math.ceil((retryUntil-performance.now())/1000))+"s":age>1500?"Connection interrupted · waiting for host":age>500?"Connection unstable · controls paused":rtt===null?"Measuring connection…":(rtt<100?"Good":rtt<200?"Fair":"Poor")+" connection · "+Math.round(rtt)+" ms ping")}
  }
@@ -377,7 +389,7 @@
   if(!render.prepare(state.settings.arena))return;sceneKey=key;
   const p=state.target,capturer=capturingPlayer,progress=(capturer?.contacts||0)/captureFrames();
   g.save();g.translate(fx.offset(),fx.offset());
-  fade.draw(g);RocketRender.platform(g,p,capturer?.color||"#79e5b5",progress);
+  fade.draw(g);ModeDisplay.field(g,state,arena,{color:capturer?.color||"#79e5b5",value:progress},motion?.matches?0:now);
   const mix=state.matchPhase==="lobby"?1:host?hostClock.alpha:Math.max(0,Math.min(1,(now-receivedAt)/Math.max(16,Math.min(60,((state.frame-(previous?.frame??state.frame-2))*E.STEP*1000)))));
   const altitude=[],input=controls(),active=playing(),buffered=!host&&active?remote.sample(now):null;
   for(const q of state.players){
@@ -389,9 +401,11 @@
    if(own){const p=client.pose(arena);px=p.x;py=p.y;angle=p.a}
    py=Math.max(-ROCKET_MAX_ALTITUDE,py);
    if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,own:q.id===myId});continue}
-   if((own?input.up:q.up)&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,now,q.trailStyle);
+   const burning=own&&state.settings.mode!=="fuel"?input.up:q.up;
+   if(burning&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,now,q.trailStyle);
    if(q.protected&&active){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,14.25,0,Math.PI*2);g.stroke();g.globalAlpha=1}
-   for(const dx of px<arena.left+18?[0,span]:px>arena.right-18?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.skin,own?input.up:q.up,0,q.trailStyle,now);g.restore()}
+   for(const dx of px<arena.left+18?[0,span]:px>arena.right-18?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.skin,burning,0,q.trailStyle,now);g.restore()}
+   ModeDisplay.marker(g,state,q,px,py);
    g.fillStyle=q.color;
    if(state.matchPhase!=="playing"){
     g.font="600 11px sans-serif";g.textAlign="center";
@@ -424,7 +438,7 @@
     perf.endSection("network",t);
    }
    else{if(guestHoldUntil&&now>=guestHoldUntil)guestHoldUntil=0;if(!retryUntil&&now-receivedAt>5000){const old=hostConn;hostConn=null;staleInput=true;clearInput();client.reset();remote.reset();retryUntil=now+RECONNECT_MS;retryAt=now;try{old?.close()}catch{}}if(retryUntil)attemptTakeover(now);if(retryUntil&&now>=retryUntil){leave("Unable to reconnect to the host.");requestAnimationFrame(frame);return}if(retryAt&&now>=retryAt){retryAt=now+5000;if(!hostConn?.open||now-receivedAt>5000){const old=hostConn;hostConn=null;try{old?.close()}catch{}try{guestConnect?.()}catch{}}}if(now-receivedAt>500&&!staleInput){staleInput=true;clearInput();client.reset()}if(now-lastSend>=100)sendInput();if(!lastPing||now-lastPing>=1000){lastPing=now;send(hostConn,{t:"ping",time:now})}perf.endSection("network",t);t=perf.mark();if(playing()&&now-receivedAt<500)client.advance(dt,controls());perf.endSection("simulation",t)}
-   const local=localPlayer(),active=playing()&&local&&!local.dead&&!staleInput,k=controls();audio.move(!!active&&k.up,!!active&&(k.left||k.right));
+   const local=localPlayer(),active=playing()&&local&&!local.dead&&!staleInput,k=controls();audio.move(!!active&&(state.settings.mode==="fuel"?local.up:k.up),!!active&&(k.left||k.right));
    t=perf.mark();fx.update(dt);fade.update(dt);draw(now);perf.endSection("render",t);t=perf.mark();if(state?.matchPhase==="lobby"&&local)RocketCosmetics.preview($("rocket-preview"),$("skin-select").value,$("trail-select").value,now);if(now-lastHud>100){lastHud=now;hud()}perf.endSection("ui",t);
   }else audio.stop();perf.finish(now,rtt,!host&&perf.enabled&&state?.matchPhase==="playing"?()=>arrival.summary(now):null);requestAnimationFrame(frame)
  }

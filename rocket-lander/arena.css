@@ -149,3 +149,91 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 .medal-list span:last-child{margin-left:auto;font-size:11px;white-space:nowrap;color:#c3bfd0}
 .medal-list .earned span:last-child{color:#83efd1}
 .flight-log .cosmetic-note{font:500 12px var(--body);margin:6px 0}
+/* Flight controls share the same layout in solo and multiplayer. */
+.deck{position:relative;min-width:0}
+#game[hidden]{display:none!important}
+.deck-size{display:none}
+.mobile-flight{justify-content:space-between;gap:14px;max-width:var(--arena-max-width);margin:10px auto}
+.mobile-flight .steering{display:flex;gap:8px;flex:1}
+.mobile-flight button{min-width:0;min-height:62px;flex:1;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;padding:7px;font:700 13px var(--mono)}
+.mobile-flight button span{display:block;font-size:22px;line-height:1.15}
+.mobile-flight button.thrust{flex:0 0 36%;border-color:#c39859;color:#ffcb79;background:#3b2c28}
+.mobile-flight button.held{background:#ffcb79;color:#241827}
+.mobile-flight button:disabled{opacity:.45}
+#game:not(.in-round) .mobile-flight{display:none}
+#game.in-round .stats .label{overflow-wrap:normal}
+.match-overlay .dialog{overscroll-behavior:contain;scroll-padding-bottom:65px}
+.round-actions{position:sticky;z-index:1;bottom:0;margin-top:8px;padding:8px;background:#1a2033;border-top:1px solid #55536a}
+.round-actions:has(>button:not([hidden])){display:flex;justify-content:center;gap:6px}
+.round-actions:not(:has(>button:not([hidden]))){display:none}
+.round-actions button.primary{margin:0;min-height:42px;min-width:55%}
+.match-overlay .dialog:has(.round-actions>button:not([hidden])){padding-bottom:0}
+#game:not(.in-round) .stage{min-height:min(490px,66dvh)}
+#game .match-overlay .dialog{max-height:100%}
+@media(any-pointer:coarse),(max-width:799px){
+ .deck .mobile-flight{display:flex}
+ main{padding-left:max(9px,env(safe-area-inset-left));padding-right:max(9px,env(safe-area-inset-right));padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ .room-panel input,.lobby-settings select{font-size:16px}
+ .deck .stats,#game.in-round .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #game.in-round .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #game.in-round .match-clock{grid-column:auto}
+ .deck .stats .stat{padding:5px 4px}
+ .deck .stats .label{font-size:clamp(8px,2.35vw,11px);letter-spacing:0}
+ .deck .stats .value{font-size:clamp(14px,4vw,21px)}
+ #game.in-round .hint{display:none}
+ .mobile-flight{margin-bottom:max(8px,env(safe-area-inset-bottom))}
+ .room-top button,.controls button{min-height:40px}
+}
+@media(max-width:820px),(max-height:540px){
+ #game:not(.in-round) .stage{min-height:min(570px,calc(100dvh - 104px))}
+ #game:not(.in-round) .stats{display:none}
+ #game:not(.in-round) .room-top{margin:0 0 7px;flex-wrap:nowrap}
+ #game:not(.in-round) .room-actions{flex:1;justify-content:flex-end}
+ #game:not(.in-round) .room-top :is(#role,#arena-name,.music-level,#toggle-ranks){display:none}
+ #game:not(.in-round) .room-top button{font-size:11px;min-height:32px;padding:4px 6px}
+ .room-code{font-size:18px}
+ .match-overlay{padding:5px}
+ #game .lobby-settings select{min-width:0;max-width:100%;font-size:13px;padding:7px}
+ #game .host-settings,#game .lobby-settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .host-settings label{min-width:0}
+ #game .match-overlay .dialog{width:min(100%,530px);padding:10px 10px 0}
+ #game .arena-layout{grid-template-columns:minmax(0,1fr)}
+}
+main:fullscreen,body.focus-mode main{height:100dvh;overscroll-behavior:contain}
+:is(main:fullscreen,.focus-mode main):is(.solo,:has(#game.in-round)),main.short-deck:is(.solo,:has(#game.in-round)){display:flex;flex-direction:column}
+:is(main:fullscreen,.focus-mode main,main.short-deck):is(.solo,:has(#game.in-round))>a,
+:is(main:fullscreen,.focus-mode main,main.short-deck).solo>header{order:4}
+:is(main:fullscreen,.focus-mode main,main.short-deck) #game.in-round{display:flex;flex-direction:column}
+:is(main:fullscreen,.focus-mode main,main.short-deck) #game.in-round .arena-layout{order:-1}
+:is(main:fullscreen,.focus-mode main,main.short-deck) :is(.solo .deck,#game.in-round .deck){flex:none}
+:is(main:fullscreen,.focus-mode main,main.short-deck) .deck-size{display:block;position:absolute;right:0;top:0;width:42px;height:42px;font-size:22px;padding:0;z-index:4}
+#game:not(.in-round) .deck-size{display:none}
+:is(main:fullscreen,.focus-mode main,main.short-deck) .deck .stats{width:calc(100% - 50px);min-height:42px;margin-left:0}
+:is(main:fullscreen,.focus-mode main,main.short-deck) .deck{--arena-max-width:min(100%,calc((100dvh - 100px)*2.03389))}
+@media(orientation:landscape) and (any-pointer:coarse),(orientation:landscape) and (max-width:799px){
+ main.solo.short-deck .deck,#game.in-round .deck{
+  --rail:clamp(68px,10vw,102px);
+  --usable:calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  --arena-max-width:min(calc(100% - 2 * var(--rail) - 20px),calc(var(--usable) * 2.03389));
+ }
+ main.solo.short-deck .deck .stats,#game.in-round .deck .stats{margin-inline:auto;width:100%;min-height:42px}
+ .deck .stats .stat{padding:4px 6px}
+ .deck .stats .value{font-size:16px}
+ .deck .mobile-flight{position:absolute;inset:50px 0 0;align-items:center;max-width:none;pointer-events:none;margin:0}
+ .deck .mobile-flight button{pointer-events:auto;min-height:clamp(53px,20dvh,94px);width:100%;flex:none}
+ .deck .mobile-flight .steering{flex:none;flex-direction:column;width:var(--rail)}
+ .deck .mobile-flight .thrust{width:var(--rail);min-height:clamp(80px,33dvh,150px)}
+ main.short-deck .deck .deck-size{width:var(--rail)}
+ #game.in-round .arena-layout{grid-template-columns:minmax(0,1fr)}
+ .deck .stage .dialog{max-height:100%;overflow:auto}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #game:not(.in-round) .room-top :is(#sound-toggle,#music-toggle){display:none}
+ body.in-game main:has(#game:not(.in-round))>a{display:none}
+ #game:not(.in-round) .stage{min-height:calc(100dvh - 82px)}
+ #game:not(.in-round) .stage canvas{max-height:calc(100dvh - 96px)}
+}
+@media(orientation:portrait) and (any-pointer:coarse){
+ :is(main:fullscreen,.focus-mode main) .deck{--arena-max-width:min(100%,calc((100dvh - 175px)*2.03389))}
+ #game.in-round .arena-layout{grid-template-columns:minmax(0,1fr)}
+}

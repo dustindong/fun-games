@@ -1,6 +1,7 @@
 /* Lobby-only presentation, separate from simulation and peer transport. */
 function multiplayerLobbyUI($,setText,maxPlayers){
  const modes={classic:["Classic","Earn 1 point per platform. The player with the most points when time runs out wins."],race:["Race to 10","Be the first to capture 10 platforms. If time runs out first, the highest score wins."],survival:["Last Rocket Standing","Start with 3 lives. Each crash costs a life. Be the last rocket standing, or have the most lives (then points) at the time limit."],team:["Team Battle","Compete on one of two teams. Every captured platform adds 1 point to your team. Highest combined score wins."],chaos:["Chaos","Capture the most platforms while they move, gravity shifts and thrust is stronger."],king:["King of the Hill","Hold the same platform continuously for 3 seconds to earn a point. The platform stays in place."],rush:["Platform Rush","Capture platforms in just 0.75 seconds of contact instead of the usual 1.65 seconds."],precision:["Clean Flight","Earn 3 points for a capture without crashing since your previous capture, or 1 point otherwise."]};
+ Object.assign(modes,RocketModes.descriptions);
  let previous="";
  const hide=(id,value)=>{const n=$(id);if(n.hidden!==value)n.hidden=value};
  const disable=(id,value)=>{const n=$(id);if(n.disabled!==value)n.disabled=value};
@@ -12,7 +13,7 @@ function multiplayerLobbyUI($,setText,maxPlayers){
   const mode=modes[settings.mode]||modes.classic;
   hide("host-settings",!host);hide("guest-settings",host);hide("player-customization",!local);
   setText("guest-settings",mode[0]+" · "+settings.minutes+" min · "+arena.name+(bots?" · "+bots+" CPU ("+(settings.botDifficulty||"normal")+")":""));
-  setText("mode-description",mode[1]+(settings.mode==="survival"?"":" Tied leaders enter sudden death."));
+  setText("mode-description",mode[1]+(settings.mode==="survival"||RocketModes.ids.includes(settings.mode)?"":" Tied leaders enter sudden death."));
   setText("arena-description",arena.description);
   if(host){select("mode-select",settings.mode);select("duration-select",String(settings.minutes));select("arena-select",settings.arena);select("bot-difficulty",settings.botDifficulty||"normal");const count=$("bot-count");if(count){for(const opt of count.options)opt.disabled=Number(opt.value)>maxPlayers-humans||settings.practice&&Number(opt.value)===0;count.value=String(bots)}}
   if(local){
