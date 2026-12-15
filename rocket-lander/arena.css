@@ -137,16 +137,7 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 .rocket-perf{position:absolute;top:8px;left:8px;z-index:3;max-width:calc(100% - 16px);padding:7px 9px;border:1px solid #777287;background:#101322e8;color:#f4ead5;font:500 11px/1.5 var(--mono);white-space:pre-wrap;pointer-events:none}
 .rocket-perf[hidden]{display:none!important}
 
-/* Flight instruments and achievement progress. */
-.solo-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
-#overlay #message{white-space:pre-line}
-.solo-stats .stat>.label{white-space:nowrap;letter-spacing:0}
-@media(max-width:520px){
- .solo-stats{gap:3px}
- .solo-stats>.stat{padding:5px 3px}
- .solo-stats .stat>.label{font-size:clamp(8px,2.4vw,10px)}
- .solo-stats .stat>.value{font-size:16px}
-}
+/* Achievement progress. */
 .flight-log{grid-column:1/-1;text-align:left;margin-top:8px;border-top:1px solid #515267;padding-top:8px;min-width:0}
 .flight-log summary{font:700 13px var(--mono);cursor:pointer;color:#ffcb79;padding:5px 0}
 .medal-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:6px;margin:6px 0}

@@ -1,7 +1,7 @@
 (function game(){
  if(!globalThis.Box2D){document.getElementById("status").textContent="Physics library could not load. Refresh to try again.";return}
  const {get:$,text:setText}=rocketDOM();
- const {W,H,FLOOR,STEP,WAIT,make,step}=engine(),render=RocketRender.create($("field"),W,H,FLOOR),g=render.ctx;
+ const {W,H,FLOOR,STEP,LAND_SPEED,MAX_TILT,WAIT,make,step}=engine(),render=RocketRender.create($("field"),W,H,FLOOR),g=render.ctx;
  const keys=new Set(),pointers=new Map(),map={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const log=rocketAchievements($),fx=rocketEffects();
  const motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -27,13 +27,12 @@
  function save(){if(s.score>best){best=s.score;storage?.save(bestKey(),best)}}
  function hud(){
   const capture=s.contacts>0,holding=capture&&s.rest==="platform";
-  const impact=mode==="crashed"?s.impact:s;
-  const {vx,vy,a}=impact;
+  const speed=Math.hypot(s.vx,s.vy);
   setText("score",s.score.toLocaleString());setText("best",best.toLocaleString());
-  setText("vertical-label",Math.abs(vy)<.5?"Vertical":vy>0?"↓ Descent":"↑ Climb");
-  setText("drift-label",Math.abs(vx)<.5?"Drift":vx>0?"→ Drift":"← Drift");
-  setText("speed",Math.round(Math.abs(vy)));setText("drift",Math.round(Math.abs(vx)));
-  setText("angle",Math.round(Math.abs(a)*180/Math.PI)+"°");
+  setText("speed",Math.round(speed));setText("angle",Math.round(Math.abs(s.a)*180/Math.PI)+"°");
+  $("speed").classList.toggle("safe",speed<=LAND_SPEED);
+  $("speed").classList.toggle("danger",speed>LAND_SPEED);
+  $("angle").classList.toggle("safe",Math.abs(s.a)<=MAX_TILT);
   const complete=!capture&&s.t<s.awardUntil;
   setText("capture-label",complete?"Secured":capture&&!holding?"Paused":"Capture");
   setText("timer",complete?"100%":Math.floor(s.contacts*STEP/WAIT*100)+"%");
@@ -54,7 +53,7 @@
   log.capture(arenaId,s.score,s.perfectAward);
  }
  if(s.thrust&&!motion?.matches&&Math.random()<.5){const dx=-Math.sin(s.a),dy=Math.cos(s.a);particles.push({x:s.x+dx*10.5,y:s.y+dy*10.5,vx:s.vx+dx*45+(Math.random()-.5)*10,vy:s.vy+dy*45,life:.22,max:.22,color:RocketCosmetics.particle(trail,"#ffa65c",performance.now()),r:.7+Math.random()*.7})}
- if(s.state==="crashed"){mode="crashed";clear();audio.explosion();save();if(!motion?.matches)spark(s.x,s.y,48,"#ff9b65");show("Crash landing",s.reason+" · Score "+s.score.toLocaleString()+"\nPress R or tap Try again to restart.","Try again")}
+ if(s.state==="crashed"){mode="crashed";clear();audio.explosion();save();if(!motion?.matches)spark(s.x,s.y,48,"#ff9b65");show("Crash landing",s.reason+" Score: "+s.score.toLocaleString()+". Press R or tap Try again to restart.","Try again")}
  }
  if(mode!=="paused"){fx.update(dt);fade.update(dt);for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=20*dt}compactRocketItems(particles)}
  }
@@ -69,7 +68,6 @@
  if(mode!=="crashed"&&pose.y<0){rocketAltitude(g,W,[{x:pose.x,y:pose.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){const span=s.arena.right-s.arena.left;for(const dx of pose.x<s.arena.left+18?[0,span]:pose.x>s.arena.right-18?[0,-span]:[0]){g.save();g.translate(pose.x+dx,pose.y);g.rotate(pose.a);
  RocketRender.rocket(g,skin,mode==="play"&&s.thrust,mode==="play"?(s.right?-1:s.left?1:0):0,trail);g.restore()}}
  fx.draw(g);
-
  }
  function frame(t){
   perf.begin(t);let m=perf.mark();

@@ -1,5 +1,8 @@
 function engine(){
  const {W,H,FLOOR,SCALE,STEP,WAIT,HALF_H,LAND_SPEED,MAX_TILT,D,V,norm,body,box,rocketShape,applyControls,finishFlight,HULL_DENSITY,PLATFORM_W,PLATFORM_H}=rocketPhysics();
+ function perfect(p,pad){
+  return p.y<pad.y&&Math.abs(p.x-pad.x)<=12&&p.vy>=0&&p.vy<=45&&Math.abs(p.vx)<=20&&Math.abs(p.a)<=Math.PI/18&&Math.abs(p.av)<=.7;
+ }
  function goal(s){
   const {x,y}=RocketArenas.goal(s.arena,s.random);
   const p={x,y:y-PLATFORM_H/2*SCALE,w:PLATFORM_W*SCALE};
@@ -8,7 +11,7 @@ function engine(){
  }
  function sync(s){
   const p=s.rocket.GetPosition(),v=s.rocket.GetLinearVelocity();
-  s.x=p.x*SCALE;s.y=p.y*SCALE;s.vx=v.x*SCALE;s.vy=v.y*SCALE;s.a=norm(s.rocket.GetAngle());s.av=s.rocket.GetAngularVelocity();
+  s.x=p.x*SCALE;s.y=p.y*SCALE;s.vx=v.x*SCALE;s.vy=v.y*SCALE;s.a=norm(s.rocket.GetAngle());
  }
  function make(random=Math.random,arenaId="classic"){
   const arena=RocketArenas.get(arenaId),world=new D.b2World(new V(0,arena.gravity),true);
@@ -26,7 +29,7 @@ function engine(){
    if(!pad&&a!==s.floor&&b!==s.floor)return;
    const y=pad?s.target.y:FLOOR;
    if(s.y<y&&s.vy>5)s.touchdown={x:s.x,y,speed:s.vy};
-   if(pad&&s.contacts===0)s.perfect=RocketLanding.perfect(s,s.target);
+   if(pad&&s.contacts===0)s.perfect=perfect(s,s.target);
   };
   listener.PostSolve=(contact,impulse)=>{
    if(s.state!=="playing"||s.t-s.lastImpact<.1)return;
@@ -34,7 +37,7 @@ function engine(){
    if(a!==s.rocket&&b!==s.rocket)return;
    s.lastImpact=s.t;
    const values=impulse.normalImpulses,mean=values.reduce((sum,v)=>sum+v,0)/values.length;
-   if(mean>=3&&(mean>90||s.preSpeed>50)){s.state="crashed";s.impact={vx:s.vx,vy:s.vy,a:s.a};s.reason=RocketLanding.impact(s.vx,s.vy,s.av);s.thrust=false;}
+   if(mean>=3&&(mean>90||s.preSpeed>50)){s.state="crashed";s.reason="Impact was too hard.";s.thrust=false;}
   };
   world.SetContactListener(listener);return s;
  }

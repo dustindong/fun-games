@@ -21,7 +21,7 @@ function multiplayerEngine(){
     if(!player||player.dead||s.frame<player.protectedUntil||mean<3||s.frame-player.lastImpact<6)continue;
     player.lastImpact=s.frame;
     if(mean>90||player.preSpeed>50||relative>50){
-     player.x=player.body.GetPosition().x*SCALE;player.y=player.body.GetPosition().y*SCALE;player.dead=true;player.respawnAt=s.frame+RESPAWN;player.crashes++;player.longest=Math.max(player.longest,s.frame-player.spawnFrame);if(s.mode==="survival"&&player.crashes>=3){player.eliminated=true;player.eliminatedAt=s.frame;}player.reason=p&&q?"Rocket collision":RocketLanding.impact(player.preVx*SCALE,player.preVy*SCALE,player.avBefore);player.contacts=0;player.input={};player.thrust=false;
+     player.x=player.body.GetPosition().x*SCALE;player.y=player.body.GetPosition().y*SCALE;player.dead=true;player.respawnAt=s.frame+RESPAWN;player.crashes++;player.longest=Math.max(player.longest,s.frame-player.spawnFrame);if(s.mode==="survival"&&player.crashes>=3){player.eliminated=true;player.eliminatedAt=s.frame;}player.reason=p&&q?"Rocket collision":"Hard impact";player.contacts=0;player.input={};player.thrust=false;
      s.event={text:player.name+" crashed"+(p&&q?" into another rocket":"")+"!",frame:s.frame};
     }
    }
@@ -87,7 +87,7 @@ function multiplayerEngine(){
   for(const p of s.players.values()){
    if(p.dead){if(!p.eliminated&&s.frame>=p.respawnAt)spawn(s,p);else continue}
    const rocket=p.body,v=rocket.GetLinearVelocity(),k=s.frame-p.lastInput<=30?p.input:{},dt=STEP;
-   p.avBefore=rocket.GetAngularVelocity();p.preSpeed=v.Length();p.preVx=v.x;p.preVy=v.y;
+   p.preSpeed=v.Length();p.preVx=v.x;p.preVy=v.y;
    p.thrust=!!k.up;applyControls(rocket,k,dt,s.boost,s.arena);
 
 
