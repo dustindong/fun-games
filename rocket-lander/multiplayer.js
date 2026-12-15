@@ -34,18 +34,14 @@
  function clearInput(){audio.stop();keys.clear();const captured=[...pointers.keys()];pointers.clear();for(const b of document.querySelectorAll("[data-key]")){b.classList.remove("held");for(const id of captured)try{if(b.hasPointerCapture(id))b.releasePointerCapture(id)}catch{}}sendInput()}
  function enter(){clearTimeout(pending);setPhase("game");$("room").textContent=practice?"LOCAL":room;$("role").textContent=practice?"Offline practice · CPU opponents":host?"You are hosting · Keep this tab open":"Connected to host";$("copy").hidden=practice;history.replaceState(null,"",practice?location.pathname:"?room="+room);$("field").focus();notice("");$("connection").textContent="";lastTick=performance.now();hostClock.reset();sceneKey="";rankSignature="";rankKey="";lobbyUI.invalidate()}
  function leave(message=""){
-  launchUntil=scoreUntil=0;announcedRound=-1;
+  announcedRound=-1;
   clearResume();session++;clearTimeout(pending);staleInput=false;signalRetry=0;retryAt=retryUntil=0;resumeKey="";guestConnect=null;reserved.clear();expired.clear();removedPeers.clear();roomPolicy={locked:false,spectators:true};moderationSignature="";migrationCheckpoint=null;lastCheckpointAt=0;migrationNominee=null;nomineeAckAt=0;migrated=false;migrationWait=0;claimAt=0;migratedSlots.clear();migrationProofs.clear();migrationEpoch=0;hostIdentity="host";signalLostAt=0;recoveryBannerUntil=guestHoldUntil=0;if(claim){const old=claim;claim=null;try{old.destroy()}catch{}}clearInput();hostBefore.clear();client.reset();
   for(const c of connections.values())try{c.close()}catch{}
   connections.clear();if(peer)try{peer.destroy()}catch{}
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;practice=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
- let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1,holding=false;
- function arcadeFeedback(now){
-  const banner=$("launch-banner");if(banner){banner.hidden=!(playing()&&now<launchUntil);if(!banner.hidden)banner.textContent="LIFTOFF!"}
-  const score=$("score-feedback");if(score){score.hidden=now>=scoreUntil||state?.matchPhase!=="playing"||!playing();if(!score.hidden)score.textContent="+"+scoreDelta+" POINT"+(scoreDelta===1?"":"S")}
- }
+ let announcedRound=-1,holding=false;
  function accept(m){
   if(!m||m.t!=="state"||!Array.isArray(m.players)||!m.target||!Number.isFinite(m.frame))return;const q=m.players.find(p=>p.id===myId);if((!q&&!m.spectators?.some(p=>p.id===myId))||!Number.isFinite(m.seq)||state&&m.seq<=state.seq)return;
   const changed=!state||state.matchPhase!==m.matchPhase||state.round!==m.round;
@@ -64,18 +60,17 @@
      if(p.id===myId){own=true;clearInput()}else other=true;
     }
     if(p.score>old.score){
-     fx.point(p,p.score-old.score);
+     fx.point(p);
      if(p.id===myId){
       // A Clean Flight bonus is still just one platform.
       log.capture(m.settings.arena);audio.score();
-      scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;
      }
     }
    }
    if(own||other)audio.explosion(own?1:.5);
   }
   if(!changed&&m.matchPhase==="playing"&&state.target.id!==m.target.id){perf.capture();fade.start(state.target)}
-  if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing"&&state?.matchPhase==="countdown"&&announcedRound!==m.round){announcedRound=m.round;launchUntil=performance.now()+950;audio.countdown(true)}}
+  if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing"&&state?.matchPhase==="countdown"&&announcedRound!==m.round){announcedRound=m.round;audio.countdown(true)}}
   previous=changed?null:state;previousById=changed?new Map():playersById;
   playersById=new Map();capturingPlayer=null;
   for(const p of m.players){playersById.set(p.id,p);if(!p.dead&&p.contacts>0&&(!capturingPlayer||p.contacts>capturingPlayer.contacts))capturingPlayer=p}
@@ -358,7 +353,7 @@
  }
  function syncFlightControls(){const p=localPlayer(),active=phase==="game"&&playing()&&!!p&&!p.dead&&!p.eliminated;$("game").classList.toggle("flight-active",phase==="game"&&state?.matchPhase==="playing"&&!!p);if(!active&&(keys.size||pointers.size))clearInput();for(const b of document.querySelectorAll(".mobile-flight [data-key]"))if(b.disabled===!!active)b.disabled=!active;}
  function hud(){
-  syncFlightControls();moderationHud();arcadeFeedback(performance.now());
+  syncFlightControls();moderationHud();
   if(!state){recoveryHud(performance.now());return;}
   const p=localPlayer();
   $("game").classList.toggle("spectator-view",!p);
@@ -393,15 +388,20 @@
    const own=!host&&q.id===myId&&client.active;
    if(own){const p=client.pose(arena);px=p.x;py=p.y;angle=p.a}
    py=Math.max(-ROCKET_MAX_ALTITUDE,py);
-   if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,name:q.name+(q.id===myId?" (you)":""),own:q.id===myId});continue}
+   if(py<0){altitude.push({x:px,y:py,vy:q.vy,color:q.color,own:q.id===myId});continue}
    if((own?input.up:q.up)&&active)fx.trail(q.id,px,py,angle,q.color,q.vx,q.vy,now,q.trailStyle);
    if(q.protected&&active){g.strokeStyle=q.color;g.globalAlpha=.5;g.beginPath();g.arc(px,py,14.25,0,Math.PI*2);g.stroke();g.globalAlpha=1}
    for(const dx of px<arena.left+18?[0,span]:px>arena.right-18?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.skin,own?input.up:q.up,0,q.trailStyle,now);g.restore()}
-   g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-16));
+   g.fillStyle=q.color;
+   if(state.matchPhase!=="playing"){
+    g.font="600 11px sans-serif";g.textAlign="center";
+    g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-16));
+   }else if(q.id===myId){
+    // Match the leaderboard color and distinguish the local pilot by shape.
+    g.beginPath();g.moveTo(px-5,py-21);g.lineTo(px+5,py-21);g.lineTo(px,py-16);g.fill();
+   }else g.fillRect(Math.round(px)-2,Math.round(py)-20,4,4);
   }
   fx.draw(g);
-  const pilot=localPlayer();
-  if(active&&pilot&&!pilot.dead)RocketLanding.guide(g,pilot,p,arena,!host&&client.active?client.pose(arena):pilot,true);
   g.restore();rocketAltitude(g,W,altitude);
   if(active&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=motion?.matches?.45:.3+.2*Math.sin(now/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
  }

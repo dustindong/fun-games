@@ -8,8 +8,6 @@
  const audio=rocketAudio($("sound-toggle"));
  let skin=RocketCosmetics.DEFAULT_SKIN,trail=RocketCosmetics.DEFAULT_TRAIL;
  try{skin=RocketCosmetics.skin(localStorage.getItem("rocket-solo-skin"));trail=RocketCosmetics.trail(localStorage.getItem("rocket-solo-trail"))}catch{}
- if(!log.owned(skin))skin=RocketCosmetics.DEFAULT_SKIN;
- if(!log.owned(trail))trail=RocketCosmetics.DEFAULT_TRAIL;
  $("skin-select").value=skin;$("trail-select").value=trail;
  function updateCosmetics(){skin=RocketCosmetics.skin($("skin-select").value);trail=RocketCosmetics.trail($("trail-select").value);try{localStorage.setItem("rocket-solo-skin",skin);localStorage.setItem("rocket-solo-trail",trail)}catch{}RocketCosmetics.preview($("rocket-preview"),skin,trail)}
  let arenaId="classic",s=make(),mode="play",best=0,particles=[],lastHud=-Infinity,hudScore=-1,hudMode="";
@@ -28,7 +26,6 @@
  function action(){if(mode==="paused")pause();else start()}
  function save(){if(s.score>best){best=s.score;storage?.save(bestKey(),best)}}
  function hud(){
-  const {vertical,drift,tilt}=RocketLanding.limit;
   const capture=s.contacts>0,holding=capture&&s.rest==="platform";
   const impact=mode==="crashed"?s.impact:s;
   const {vx,vy,a}=impact;
@@ -40,9 +37,6 @@
   const complete=!capture&&s.t<s.awardUntil;
   setText("capture-label",complete?"Secured":capture&&!holding?"Paused":"Capture");
   setText("timer",complete?"100%":Math.floor(s.contacts*STEP/WAIT*100)+"%");
-  $("speed").classList.toggle("danger",Math.abs(vy)>vertical);
-  $("drift").classList.toggle("danger",Math.abs(vx)>drift);
-  $("angle").classList.toggle("danger",Math.abs(a)>tilt);
   $("timer").classList.toggle("safe",holding||complete);
   setText("status",mode==="crashed"?"FLIGHT ENDED":mode==="paused"?"PAUSED":
    capture?(holding?"HOLD CONTACT TO SCORE":"CAPTURE PAUSED · RETURN TO THE PAD"):
@@ -56,7 +50,7 @@
  if(s.touchdown&&s.state==="playing")fx.touchdown(s.touchdown.x,s.touchdown.y,s.touchdown.speed);
  if(s.score!==oldScore){
   perf.capture();fade.start(old);audio.score();save();
-  fx.point({x:old.x,y:old.y-20,color:s.perfectAward?"#ffdb8d":"#83efd1"},1,s.perfectAward);
+  fx.point({x:old.x,y:old.y-20,color:s.perfectAward?"#ffdb8d":"#83efd1"});
   log.capture(arenaId,s.score,s.perfectAward);
  }
  if(s.thrust&&!motion?.matches&&Math.random()<.5){const dx=-Math.sin(s.a),dy=Math.cos(s.a);particles.push({x:s.x+dx*10.5,y:s.y+dy*10.5,vx:s.vx+dx*45+(Math.random()-.5)*10,vy:s.vy+dy*45,life:.22,max:.22,color:RocketCosmetics.particle(trail,"#ffa65c",performance.now()),r:.7+Math.random()*.7})}
@@ -75,7 +69,7 @@
  if(mode!=="crashed"&&pose.y<0){rocketAltitude(g,W,[{x:pose.x,y:pose.y,vy:s.vy,color:"#79e5b5",own:true}]);}else if(mode!=="crashed"){const span=s.arena.right-s.arena.left;for(const dx of pose.x<s.arena.left+18?[0,span]:pose.x>s.arena.right-18?[0,-span]:[0]){g.save();g.translate(pose.x+dx,pose.y);g.rotate(pose.a);
  RocketRender.rocket(g,skin,mode==="play"&&s.thrust,mode==="play"?(s.right?-1:s.left?1:0):0,trail);g.restore()}}
  fx.draw(g);
- if(mode==="play"&&s.rest!=="platform"&&s.rest!=="floor")RocketLanding.guide(g,s,s.target,s.arena,pose);
+
  }
  function frame(t){
   perf.begin(t);let m=perf.mark();

@@ -137,7 +137,7 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 .rocket-perf{position:absolute;top:8px;left:8px;z-index:3;max-width:calc(100% - 16px);padding:7px 9px;border:1px solid #777287;background:#101322e8;color:#f4ead5;font:500 11px/1.5 var(--mono);white-space:pre-wrap;pointer-events:none}
 .rocket-perf[hidden]{display:none!important}
 
-/* Flight instruments and earned cosmetic rewards. */
+/* Flight instruments and achievement progress. */
 .solo-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 #overlay #message{white-space:pre-line}
 .solo-stats .stat>.label{white-space:nowrap;letter-spacing:0}
@@ -154,10 +154,7 @@ canvas.arcade-number,.arena-layout canvas.arcade-number{display:inline-block;ver
 .medal-list .earned{border-color:#559e92}
 .medal-list .medal{font-size:22px;color:#86859c}
 .medal-list .earned .medal{color:#ffcb79}
-.medal-list small,.medal-list b{display:block;line-height:1.4;margin-top:3px;font:500 12px var(--body);color:#c3bfd0}
-.medal-list b{font-weight:700}
+.medal-list small{display:block;line-height:1.4;margin-top:3px;font:500 12px var(--body);color:#c3bfd0}
 .medal-list span:last-child{margin-left:auto;font-size:11px;white-space:nowrap;color:#c3bfd0}
 .medal-list .earned span:last-child{color:#83efd1}
 .flight-log .cosmetic-note{font:500 12px var(--body);margin:6px 0}
-.reward-toast{position:absolute;z-index:2;pointer-events:none;left:50%;transform:translateX(-50%);top:6px;max-width:94%;width:max-content;text-align:center;background:#101322ed;border:1px solid #ffd391;box-shadow:0 2px #805834;padding:6px 10px;font:700 clamp(10px,1.3vw,14px) var(--mono);color:#ffdb8d}
-.stage:has(.overlay:not([hidden])) .reward-toast{display:none}
