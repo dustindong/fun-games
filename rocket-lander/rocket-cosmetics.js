@@ -2,7 +2,14 @@
 const RocketCosmetics=(()=>{
  // Existing IDs retain saved color choices; every hull now shares the Classic design.
  const rockets={"retro":{"name":"Classic · Red","main":"#ee4634","spriteX":0},"classic":{"name":"Classic · Blue","main":"#398ae8","spriteX":40},"green":{"name":"Classic · Green","main":"#50d557","spriteX":80},"comet":{"name":"Classic · Orange","main":"#ff9b43","spriteX":120},"star":{"name":"Classic · Purple","main":"#a66ae9","spriteX":160},"mint":{"name":"Classic · Teal","main":"#39d0c5","spriteX":200},"pink":{"name":"Classic · Pink","main":"#ef85b5","spriteX":240},"gold":{"name":"Classic · Gold","main":"#f7d04c","spriteX":280},"white":{"name":"Classic · White","main":"#e8e8e0","spriteX":320},"black":{"name":"Classic · Black","main":"#686b83","spriteX":360}};
+ Object.assign(rockets,{
+  eclipse:{name:"Eclipse",main:"#f4bdff",trim:"#9329dd",spriteX:360},
+  reef:{name:"Coral Reef",main:"#7ffff3",trim:"#ed534d",spriteX:200},
+  royal:{name:"Royal Star",main:"#ffda72",trim:"#ff9237",spriteX:160}
+ });
  const trails={
+  aurora:{name:"Aurora",core:"#dffff8",mid:"#65ffd3",tip:"#5962ef"},
+  ember:{name:"Solar Flare",core:"#fff9cc",mid:"#ffac56",tip:"#ff375e"},
   default:{name:"Classic",core:"#fff5b5",mid:"#ffad32",tip:"#e94723"},
   plasma:{name:"Plasma",core:"#e1ffff",mid:"#49d6ff",tip:"#168cff"},
   ion:{name:"Ion",core:"#d8ffff",mid:"#39dcff",tip:"#168bdf"},

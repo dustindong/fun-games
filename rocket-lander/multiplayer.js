@@ -3,6 +3,7 @@
  if(!globalThis.Box2D){$("notice").textContent="Game libraries could not load. Refresh and try again.";return}
  const E=multiplayerEngine(),M=matchRules(),g=$("field").getContext("2d"),keys=new Set(),pointers=new Map(),connections=new Map(),keymap={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up"};
  const audio=rocketAudio($("sound-toggle")),fx=rocketEffects(),fade=rocketPlatformFade(),lobbyUI=multiplayerLobbyUI($,setText,E.MAX),motion=window.matchMedia?.("(prefers-reduced-motion: reduce)");let lastBeep="";
+ const log=rocketAchievements($);
  const perf=rocketPerformance($("field").parentElement,"multiplayer"),hostClock=rocketStepClock(E.STEP),client=rocketClientPrediction(E),arrival=rocketSnapshotStats(E.STEP),remote=rocketRemoteBuffer(E.STEP),{send,broadcast,health,backlog}=rocketPeerTransport(connections,perf);
  let sceneKey="",lobbySceneKey="";
  const INPUT_TIMEOUT=750,RECONNECT_MS=20000;let staleInput=false,signalRetry=0,retryAt=0,retryUntil=0,resumeKey="",guestConnect=null;const reserved=new Map(),expired=new Set();let roomPolicy={locked:false,spectators:true},moderationSignature="";const removedPeers=new Set();let migrationCheckpoint=null,lastCheckpointAt=0,migrationNominee=null,nomineeAckAt=0,claim=null,claimAt=0,migrated=false,migrationWait=0;const migratedSlots=new Set(),migrationProofs=new Map();let migrationEpoch=0,hostIdentity="host",signalLostAt=0,recoveryBannerUntil=0,guestHoldUntil=0;
@@ -40,7 +41,7 @@
   peer=null;hostConn=null;world=null;state=null;previous=null;playersById=new Map();previousById=new Map();capturingPlayer=null;host=false;practice=false;myId="";room="";hostClock.reset();client.reset();arrival.reset();remote.reset();sceneKey="";rtt=null;lastPing=0;match=M.make();finalResults=[];sequence=0;matchSignature="";rankKey="";rankedCache=[];lobbyUI.invalidate();fx.clear();fade.clear();
   setPhase("home");history.replaceState(null,"",location.pathname);notice(message);
  }
- let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1;
+ let launchUntil=0,scoreUntil=0,scoreDelta=0,announcedRound=-1,holding=false;
  function arcadeFeedback(now){
   const banner=$("launch-banner");if(banner){banner.hidden=!(playing()&&now<launchUntil);if(!banner.hidden)banner.textContent="LIFTOFF!"}
   const score=$("score-feedback");if(score){score.hidden=now>=scoreUntil||state?.matchPhase!=="playing"||!playing();if(!score.hidden)score.textContent="+"+scoreDelta+" POINT"+(scoreDelta===1?"":"S")}
@@ -48,8 +49,31 @@
  function accept(m){
   if(!m||m.t!=="state"||!Array.isArray(m.players)||!m.target||!Number.isFinite(m.frame))return;const q=m.players.find(p=>p.id===myId);if((!q&&!m.spectators?.some(p=>p.id===myId))||!Number.isFinite(m.seq)||state&&m.seq<=state.seq)return;
   const changed=!state||state.matchPhase!==m.matchPhase||state.round!==m.round;
+  if(changed||!q?.contacts)holding=false;
+  else if(m.frame>state.frame)holding=q.contacts>(localPlayer()?.contacts||0);
   if(!host&&migrationCheckpoint&&(migrationCheckpoint.packet.match.round!==m.round||migrationCheckpoint.packet.match.phase!==m.matchPhase))migrationCheckpoint=null;
-  if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){let own=false,other=false;for(const p of m.players){const old=playersById.get(p.id);if(!old)continue;if(p.crashes>old.crashes){fx.burst(p,p.id===myId);if(p.id===myId){own=true;clearInput()}else other=true}if(p.score>old.score){fx.point(p,p.score-old.score);if(p.id===myId){audio.score();scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;}}}if(own||other)audio.explosion(own?1:.5)}
+  if(state&&state.round===m.round&&state.matchPhase==="playing"&&(m.matchPhase==="playing"||m.matchPhase==="finished")){
+   let own=false,other=false;
+   for(const p of m.players){
+    const old=playersById.get(p.id);if(!old)continue;
+    if(p.contacts>old.contacts&&old.vy>4&&old.y<m.target.y&&m.target.id===state.target.id){
+     fx.touchdown(p.x,m.target.y,old.vy);
+    }
+    if(p.crashes>old.crashes){
+     fx.burst(p,p.id===myId);
+     if(p.id===myId){own=true;clearInput()}else other=true;
+    }
+    if(p.score>old.score){
+     fx.point(p,p.score-old.score);
+     if(p.id===myId){
+      // A Clean Flight bonus is still just one platform.
+      log.capture(m.settings.arena);audio.score();
+      scoreDelta=p.score-old.score;scoreUntil=performance.now()+1100;
+     }
+    }
+   }
+   if(own||other)audio.explosion(own?1:.5);
+  }
   if(!changed&&m.matchPhase==="playing"&&state.target.id!==m.target.id){perf.capture();fade.start(state.target)}
   if(changed){fade.clear();lastBeep="";if(m.matchPhase!=="finished")fx.clear();if(m.matchPhase==="finished"&&state?.matchPhase==="playing"&&m.results.some(p=>p.id===myId&&p.rank===1)){audio.victory()}if(m.matchPhase==="playing"&&state?.matchPhase==="countdown"&&announcedRound!==m.round){announcedRound=m.round;launchUntil=performance.now()+950;audio.countdown(true)}}
   previous=changed?null:state;previousById=changed?new Map():playersById;
@@ -345,7 +369,7 @@
   setText("score",p?p.score.toLocaleString():"—");setText("position",p?"#"+(ranked.find(q=>q.id===myId)?.rank||1):"—");
   setText("progress",p?Math.floor(p.contacts/captureFrames()*100)+"%":"—");setText("count",state.players.length+"/"+E.MAX);
   setText("event",state.event&&state.frame-state.event.frame<240?state.event.text:"");
-  setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":"Compete for the landing platform!");
+  setText("status",state.matchPhase!=="playing"?"":!p?"Spectating":p.eliminated?"Eliminated · Watch the remaining rockets":p.dead?p.reason+" · Respawning in "+p.respawn.toFixed(1)+"s":holding?"Hold contact to score":p.contacts>0?"Capture paused · Return to the pad":"Compete for the landing platform!");
   rankRows(ranked);setText("spectator-count",state.spectators.length+" watching");matchHud();recoveryHud(performance.now());
   if(host){const flow=health();setText("connection",practice?"Local practice · No network required":migrationWait?"Host changed · waiting for players":flow.limited?"Network congestion · adapting "+flow.limited+" connection"+(flow.limited===1?"":"s"):migrationNominee&&performance.now()-nomineeAckAt<3000&&nomineeAckAt>0?"Backup host ready":migrationNominee?"Preparing backup host…":"")}else{const age=performance.now()-receivedAt;setText("connection",retryUntil?"Reconnecting to host… "+Math.max(0,Math.ceil((retryUntil-performance.now())/1000))+"s":age>1500?"Connection interrupted · waiting for host":age>500?"Connection unstable · controls paused":rtt===null?"Measuring connection…":(rtt<100?"Good":rtt<200?"Fair":"Poor")+" connection · "+Math.round(rtt)+" ms ping")}
  }
@@ -375,7 +399,10 @@
    for(const dx of px<arena.left+18?[0,span]:px>arena.right-18?[0,-span]:[0]){g.save();g.translate(px+dx,py);g.rotate(angle);RocketRender.rocket(g,q.skin,own?input.up:q.up,0,q.trailStyle,now);g.restore()}
    g.font=q.id===myId?"700 12px sans-serif":"600 11px sans-serif";g.textAlign="center";g.fillStyle=q.color;g.fillText(q.name+(q.id===myId?" (you)":""),px,Math.max(18,py-16));
   }
-  fx.draw(g);g.restore();rocketAltitude(g,W,altitude);
+  fx.draw(g);
+  const pilot=localPlayer();
+  if(active&&pilot&&!pilot.dead)RocketLanding.guide(g,pilot,p,arena,!host&&client.active?client.pose(arena):pilot,true);
+  g.restore();rocketAltitude(g,W,altitude);
   if(active&&!state.overtime&&remainingNow()<=10000){g.save();g.strokeStyle="#ffab75";g.globalAlpha=motion?.matches?.45:.3+.2*Math.sin(now/130);g.lineWidth=2;g.strokeRect(arena.left+1,1,span-2,H-2);g.restore()}
  }
  function frame(now){

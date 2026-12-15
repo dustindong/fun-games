@@ -67,6 +67,18 @@
  const sceneOrder=["classic","lunar","space","asteroid","tower","micro"];
  const exhaustStyles=["default","plasma","ion","crystal","rainbow","fire","neon"];
  function exhaust(g,style,t){
+  if(style==="aurora"||style==="ember"){
+   const palette=RocketCosmetics.trails[style],frame=Math.floor(t/75)%4;
+   g.save();g.translate(0,14);
+   for(const side of [-1,1]){
+    const h=frame===1+side?6:0;
+    g.fillStyle=palette.tip;g.fillRect(side*6-2,2,4,16+h);
+    g.fillRect(side*6-1,20+h,2,3);g.fillStyle=palette.mid;g.fillRect(side*5-2,1,4,12+h);
+   }
+   g.fillStyle=palette.mid;g.fillRect(-4,0,8,18);g.fillRect(-2,18,4,8+frame*2);
+   g.fillStyle=palette.core;g.fillRect(-2,0,4,14+frame*2);
+   g.fillRect(-1,29+frame*2,2,2);g.restore();return true;
+  }
   if(thrusterState!=="ready")return false;
   const i=exhaustStyles.indexOf(style);if(i<0)return false;
   const frame=cosmeticMotion?.matches?1:Math.floor(Math.max(0,t)/85)%3;
@@ -91,11 +103,15 @@
   ctx.save();ctx.imageSmoothingEnabled=false;
   if(atlasState==="ready")ctx.drawImage(atlas,0,40,100,18,x,y,w,h);
   else{ctx.fillStyle="#573d4a";ctx.fillRect(x,y,w,h);ctx.fillStyle="#ffdf9b";ctx.fillRect(x,y,w,1.875)}
+  if(!capture){
+   ctx.fillStyle="#ffdb8d";ctx.fillRect(x-3,y-2,9,2);ctx.fillRect(x+w-6,y-2,9,2);
+   ctx.fillRect(x-3,y,2,6);ctx.fillRect(x+w+1,y,2,6);
+  }
   if(capture>0){
-   const margin=w/15,bw=w-2*margin,by=y+h+5;
-   ctx.fillStyle="#14182b";ctx.fillRect(x+margin,by,bw,5);
-   ctx.strokeStyle="#e4b476";ctx.lineWidth=.6;ctx.strokeRect(x+margin+.3,by+.3,bw-.6,4.4);
-   ctx.fillStyle=color;ctx.fillRect(x+margin+1,by+1,Math.max(0,bw-2)*capture,3);
+   const margin=w/15,bw=w-2*margin,by=y+h+4;
+   ctx.fillStyle="#14182b";ctx.fillRect(x+margin,by,bw,7);
+   ctx.strokeStyle="#e4b476";ctx.lineWidth=.6;ctx.strokeRect(x+margin+.3,by+.3,bw-.6,6.4);
+   ctx.fillStyle=color;ctx.fillRect(x+margin+1,by+1,Math.max(0,bw-2)*capture,5);
   }
   ctx.restore();
  }
@@ -112,6 +128,12 @@
    // Align the nozzle to the existing animated thrust origin and rotate with the physical body.
    g.imageSmoothingEnabled=false;
    g.drawImage(rockets,hull.spriteX,0,40,60,-13.714,-19.5,27.428,36);
+   if(hull.trim){
+    // Pixel stripes and insignia sit inside the original silhouette.
+    g.fillStyle=hull.trim;g.fillRect(-7,-12,14,2);g.fillRect(-7,-1,14,6);
+    g.fillStyle=hull.main;g.fillRect(-7,4,14,2);g.fillRect(-1,-2,2,7);g.fillRect(-3,0,6,2);
+    for(const x of [-11,8])g.fillRect(x,8,3,5);
+   }
   }else{
    // Minimal compatibility fallback only while the image loads or if the asset fails.
    g.fillStyle=hull.main;g.fillRect(-6,-10,12,20);g.fillStyle="#e7edf4";g.beginPath();g.moveTo(0,-19);g.lineTo(7,-8);g.lineTo(-7,-8);g.closePath();g.fill();
